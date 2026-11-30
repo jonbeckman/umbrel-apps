@@ -3,7 +3,7 @@ id: jonbeckman-orca
 name: Orca
 icon: https://raw.githubusercontent.com/jonbeckman/umbrel-apps/master/jonbeckman-orca/icon.svg
 category: developer
-version: "0.1.0"
+version: "0.1.1"
 tagline: Headless Orca server for desktop and mobile clients
 description: >-
   Orca's headless server (orca-server-linux-x64 v1.4.284) on this Umbrel.
@@ -48,10 +48,7 @@ description: >-
   HOME=/root and the Orca install under /opt persist in this app's data
   directory. ORCA_TELEMETRY_DISABLED=1. Memory is capped at 2g.
 releaseNotes: >-
-  First release. Orca server v1.4.284, baked into ghcr.io/jonbeckman/orca
-  and checked against orca-server-sha256sums.txt. The tile is an info
-  page on port 3505. The websocket is published only on
-  100.114.244.65:6768. The container is jonbeckman-orca_server_1.
+  Image update: ghcr.io/jonbeckman/orca 0.1.0 -> 0.1.0 (756a7e7fae62).
 developer: Lovecast Inc.
 website: https://orca.dev
 dependencies: []
