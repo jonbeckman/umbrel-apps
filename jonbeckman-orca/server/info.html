@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Orca</title>
+  <style>
+    :root { color-scheme: light dark; font-family: sans-serif; }
+    body { margin: 0 auto; max-width: 46rem; padding: 1.25rem; line-height: 1.45; }
+    code, pre { font-family: ui-monospace, monospace; }
+    pre { padding: 0.6rem 0.8rem; overflow: auto; }
+    .warn { padding: 0.6rem 0.8rem; border: 1px solid currentColor; }
+  </style>
+</head>
+<body>
+  <h1>Orca</h1>
+  <p class="warn">This container is root on the host. It mounts <code>/var/run/docker.sock</code> and <code>/home/umbrel</code> at <code>/host/umbrel</code>. A process here can control Docker and the files under <code>/home/umbrel</code>.</p>
+  <p>Orca has no web page on this tile. The desktop and mobile apps pair to a websocket. The server listens on port 6768, published only on this Umbrel's Tailscale address (<code>ORCA_ADDRESS</code>, default <code>100.114.244.65</code>). It does not listen on <code>0.0.0.0</code> on the host, and it is not started with <code>--allow-public</code>.</p>
+  <p>Each start prints a new pairing URL. Supervised mode hides that URL when stdout is not a terminal, so this container allocates one. Read it with:</p>
+  <pre>sudo docker logs jonbeckman-orca_server_1 2>&amp;1 | grep -i pair</pre>
+  <p>On the Orca desktop app: Settings, Remote Orca Servers, Add Server. Paste the URL. Keep the URL private. It grants access to this runtime.</p>
+  <p>The container name is <code>jonbeckman-orca_server_1</code>. The hand-made container <code>orca-server</code> is a different container. Stop that one before starting this app. Both want <code>100.114.244.65:6768</code>.</p>
+  <p>Agent logins are added inside the container. The remote client does not have an Add account button for this server:</p>
+  <pre>sudo docker exec -it jonbeckman-orca_server_1 /opt/orca-server/bin/orca-ide account add --agent claude</pre>
+  <p><code>--agent codex</code> is the same command for Codex. Run it on this server, not on the laptop.</p>
+  <p>Change the address by setting <code>ORCA_ADDRESS</code> before Umbrel starts the app (see the app README). The published host address and <code>--pairing-address</code> both use it. The default is <code>100.114.244.65</code>.</p>
+</body>
+</html>

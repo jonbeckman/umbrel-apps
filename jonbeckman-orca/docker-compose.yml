@@ -1,0 +1,82 @@
+services:
+  # umbrelOS 2 does not start this container. It reads APP_HOST, APP_PORT,
+  # and PROXY_AUTH_ADD and proxies the tile (umbrel-app.yml port 3505).
+  # Orca has no web UI. The page on 3505 is the pairing note.
+  app_proxy:
+    environment:
+      APP_HOST: jonbeckman-orca_info_1
+      APP_PORT: "3505"
+      PROXY_AUTH_ADD: "true"
+
+  info:
+    # pinned-by-ci: the image workflow on master replaces this tag with a digest.
+    image: ghcr.io/jonbeckman/orca:0.1.0
+    container_name: jonbeckman-orca_info_1
+    restart: unless-stopped
+    init: true
+    mem_limit: 96m
+    memswap_limit: 96m
+    stop_grace_period: 10s
+    security_opt:
+      - no-new-privileges:true
+    entrypoint: ["node", "/opt/jonbeckman-orca/info.mjs"]
+    command: ["3505"]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3505/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  # Headless Orca. Not on umbrel_main_network, so another app cannot open
+  # port 6768 by container name. Docker publishes 6768 only on ORCA_ADDRESS.
+  # container_name is set so Umbrel's compose patch leaves this name, which
+  # is not the hand-made container orca-server.
+  server:
+    # pinned-by-ci: the image workflow on master replaces this tag with a digest.
+    image: ghcr.io/jonbeckman/orca:0.1.0
+    container_name: jonbeckman-orca_server_1
+    restart: unless-stopped
+    init: true
+    # --supervise hides the pairing URL unless stdout is a terminal.
+    tty: true
+    stdin_open: true
+    mem_limit: 2g
+    memswap_limit: 2g
+    stop_grace_period: 30s
+    networks:
+      - orca_private
+    environment:
+      ORCA_TELEMETRY_DISABLED: "1"
+      HOME: /root
+      # Same default on the published port below. exports.sh sets this
+      # before compose runs, so an already-exported ORCA_ADDRESS wins.
+      ORCA_ADDRESS: ${ORCA_ADDRESS:-100.114.244.65}
+    ports:
+      # 100.114.244.65:6768:6768 when ORCA_ADDRESS is unset. Never 0.0.0.0.
+      - "${ORCA_ADDRESS:-100.114.244.65}:6768:6768"
+    volumes:
+      - ${APP_DATA_DIR}/data/root:/root
+      - ${APP_DATA_DIR}/data/opt:/opt
+      - /var/run/docker.sock:/var/run/docker.sock
+      - /home/umbrel:/host/umbrel
+    healthcheck:
+      test: ["CMD", "node", "-e", "const n=require('net'); const s=n.connect(6768,'127.0.0.1',()=>{s.end(); process.exit(0)}); s.setTimeout(4000,()=>process.exit(1)); s.on('error',()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 45s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+networks:
+  orca_private:
+    driver: bridge
