@@ -3,6 +3,103 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
+// A published port must name a host address, and that address must not be
+// every interface. "6768:6768" and "0.0.0.0:6768:6768" are rejected.
+// "${ORCA_ADDRESS:-100.114.244.65}:6768:6768" is accepted when the default
+// is a specific IPv4 address. The `:-` inside the default is not a separator.
+export function portMappingProblem(mapping) {
+  let value = mapping.trim();
+  if ((value.startsWith('"') && value.endsWith('"')) || (value.startsWith("'") && value.endsWith("'"))) {
+    value = value.slice(1, -1);
+  }
+  const parsed = splitPortMapping(value);
+  if (!parsed) return `port publishes without an explicit host address: ${mapping.trim()}`;
+  const host = hostAddress(parsed.host);
+  if (host.error) return `${host.error}: ${mapping.trim()}`;
+  if (isWildcard(host.address)) return `port publishes on a wildcard address: ${mapping.trim()}`;
+  if (!isIpv4(host.address)) return `port host is not a specific IPv4 address: ${mapping.trim()}`;
+  return '';
+}
+
+function splitPortMapping(value) {
+  let host = '';
+  let rest = '';
+  if (value.startsWith('${')) {
+    const end = value.indexOf('}');
+    if (end < 0) return null;
+    host = value.slice(0, end + 1);
+    rest = value.slice(end + 1);
+  } else {
+    const idx = value.indexOf(':');
+    if (idx < 0) return null;
+    host = value.slice(0, idx);
+    rest = value.slice(idx);
+  }
+  if (!rest.startsWith(':')) return null;
+  const parts = rest.slice(1).split(':');
+  if (parts.length !== 2 || parts.some((part) => part === '')) return null;
+  return { host };
+}
+
+function hostAddress(host) {
+  if (host.startsWith('${')) {
+    const match = host.match(/^\$\{([A-Za-z_][A-Za-z0-9_]*)(?::-([^}]*))?\}$/);
+    if (!match) return { error: 'port host interpolation is not a single variable' };
+    if (match[2] === undefined || match[2] === '') return { error: 'port host variable has no default' };
+    return { address: match[2] };
+  }
+  if (host.includes('$')) return { error: 'port host interpolation is not a single variable' };
+  return { address: host };
+}
+
+function isWildcard(address) {
+  return address === '0.0.0.0' || address === '::' || address === '::0' || address === '[::]' || address === '*';
+}
+
+function isIpv4(address) {
+  const parts = address.split('.');
+  if (parts.length !== 4) return false;
+  return parts.every((part) => /^\d{1,3}$/.test(part) && Number(part) <= 255);
+}
+
+// Returns a problem string for each published port that is missing a
+// specific host address or binds every interface.
+export function hostPortProblems(compose) {
+  const problems = [];
+  const lines = compose.split('\n');
+  let inPorts = false;
+  let portsIndent = 0;
+  for (const line of lines) {
+    if (/^\s*#/.test(line)) continue;
+    if (/^\s*ports:\s*\[/.test(line)) {
+      problems.push('ports must be a block list with an explicit host address');
+      continue;
+    }
+    const indent = line.match(/^ */)?.[0].length ?? 0;
+    if (!inPorts) {
+      if (/^\s*ports:\s*$/.test(line)) {
+        inPorts = true;
+        portsIndent = indent;
+      }
+      continue;
+    }
+    if (line.trim() === '') continue;
+    if (indent <= portsIndent) {
+      inPorts = false;
+      if (/^\s*ports:\s*$/.test(line)) {
+        inPorts = true;
+        portsIndent = indent;
+      }
+      continue;
+    }
+    const item = line.trim().replace(/^-\s+/, '');
+    if (!item.startsWith('-') && !line.trim().startsWith('-')) continue;
+    const problem = portMappingProblem(item);
+    if (problem) problems.push(problem);
+  }
+  return problems;
+}
+
 // Compose drops an image CMD when entrypoint is set and command is not.
 // Returns the service names that set entrypoint without command.
 export function servicesMissingCommand(compose) {
@@ -54,7 +151,7 @@ if (storeId !== 'jonbeckman') fail(`store id is ${storeId}, expected jonbeckman`
 if (!storeName) fail('store name is missing');
 
 const required = ['manifestVersion', 'id', 'category', 'name', 'version', 'tagline', 'description', 'developer', 'website', 'dependencies', 'repo', 'support', 'port', 'gallery', 'path', 'submitter', 'submission'];
-const allowedFrom = /^(node|docker|grafana\/alloy|ghcr\.io\/actions\/actions-runner|ubuntu)[:@]/;
+const allowedFrom = /^(node|docker|grafana\/alloy|ghcr\.io\/actions\/actions-runner|ubuntu|debian)[:@]/;
 
 function apps() {
   return readdirSync(root).filter((name) => {
@@ -75,7 +172,7 @@ for (const id of apps()) {
   const version = manifestText.match(/^manifestVersion:\s*["']?([0-9.]+)/m)?.[1];
   if (version !== '1' && version !== '1.1') fail(`${id}: manifestVersion ${version} is not 1 or 1.1`);
   const compose = readFileSync(path.join(dir, 'docker-compose.yml'), 'utf8');
-  if (/^\s*ports:/m.test(compose)) fail(`${id}: compose publishes ports`);
+  for (const problem of hostPortProblems(compose)) fail(`${id}: ${problem}`);
   // Bridge apps are reached by container name. A host-network app has no
   // address on umbrel_main_network; umbrelOS 2's gateway runs on the host
   // and uses 127.0.0.1 (see getumbrel/umbrel lan-ingress resolveAppTarget).

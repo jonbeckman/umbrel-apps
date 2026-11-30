@@ -1,0 +1,68 @@
+manifestVersion: 1.1
+id: jonbeckman-orca
+name: Orca
+icon: https://raw.githubusercontent.com/jonbeckman/umbrel-apps/master/jonbeckman-orca/icon.svg
+category: developer
+version: "0.1.0"
+tagline: Headless Orca server for desktop and mobile clients
+description: >-
+  Orca's headless server (orca-server-linux-x64 v1.4.284) on this Umbrel.
+  There is no web UI. The Orca desktop and mobile apps pair over a
+  websocket on port 6768. The pairing URL is printed in the container log.
+
+
+  The tile on port 3505 is a short note behind the Umbrel login. It is
+  not the Orca client. Read the pairing URL with:
+
+
+  sudo docker logs jonbeckman-orca_server_1 2>&1 | grep -i pair
+
+
+  Then, in the Orca desktop app, open Remote Orca Servers and choose
+  Add Server. Paste that URL. Each start prints a new link and retires
+  the unused one. The container allocates a terminal because `orca serve
+  --supervise` hides the URL when stdout is not a terminal.
+
+
+  The container name is jonbeckman-orca_server_1. That is not the
+  hand-made orca-server container. Stop orca-server before starting this
+  app. Both want 100.114.244.65:6768.
+
+
+  Port 6768 is published only on 100.114.244.65, this Umbrel's Tailscale
+  address. It is not published on 0.0.0.0. The process is not started
+  with --allow-public. ORCA_ADDRESS changes that address and the pairing
+  address together. The default is 100.114.244.65. Set it before Umbrel
+  starts the app. See the app README.
+
+
+  Agent logins are added inside the container. The remote client does
+  not offer Add account for this server:
+
+
+  sudo docker exec -it jonbeckman-orca_server_1 /opt/orca-server/bin/orca-ide account add --agent claude
+
+
+  This container runs as root. It mounts the host Docker socket and
+  /home/umbrel at /host/umbrel. A process here can control the host.
+  HOME=/root and the Orca install under /opt persist in this app's data
+  directory. ORCA_TELEMETRY_DISABLED=1. Memory is capped at 2g.
+releaseNotes: >-
+  First release. Orca server v1.4.284, baked into ghcr.io/jonbeckman/orca
+  and checked against orca-server-sha256sums.txt. The tile is an info
+  page on port 3505. The websocket is published only on
+  100.114.244.65:6768. The container is jonbeckman-orca_server_1.
+developer: Lovecast Inc.
+website: https://orca.dev
+dependencies: []
+repo: https://github.com/stablyai/orca
+support: https://github.com/stablyai/orca/issues
+port: 3505
+gallery: []
+path: ""
+defaultUsername: ""
+defaultPassword: ""
+deterministicPassword: false
+torOnly: false
+submitter: jonbeckman
+submission: https://github.com/jonbeckman/umbrel-apps

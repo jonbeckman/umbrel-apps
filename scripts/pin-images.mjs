@@ -37,6 +37,11 @@ const files = [
     version: versionOf('jonbeckman-cursor-worker/umbrel-app.yml'),
     names: ['cursor-worker'],
   },
+  {
+    file: 'jonbeckman-orca/docker-compose.yml',
+    version: versionOf('jonbeckman-orca/umbrel-app.yml'),
+    names: ['orca'],
+  },
 ];
 
 for (const item of files) {

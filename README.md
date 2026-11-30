@@ -25,8 +25,9 @@ Open that store from the same menu and install an app the same way as an officia
 | Cursor Worker | `jonbeckman-cursor-worker` | 0.1.1 | 3502 | Cursor cloud agents on this Umbrel. A My Machines worker named `umbrel`. |
 | Scrypted | `jonbeckman-scrypted` | 0.1.2 | 3503 | Home video and HomeKit. Host network so `_hap._tcp` reaches the LAN. HTTP is 11081, HTTPS is 11443. |
 | qbitwebui | `jonbeckman-qbitwebui` | 0.1.0 | 3504 | Web UI for the official qBittorrent app. Talks to `qbittorrent_server_1:8080`. Downloads are the `umbrel-downloads` slot, read-only. |
+| Orca | `jonbeckman-orca` | 0.1.0 | 3505 | Headless Orca server. Clients pair over a websocket on the Tailscale address, port 6768. The tile is a pairing note. |
 
-GitHub Runner, Grafana Alloy, and Cursor Worker keep their pages on the Umbrel Docker network. Those pages are behind the Umbrel login (`PROXY_AUTH_ADD`). Scrypted uses the host network, so its process listens on the host; the tile on 3503 is still behind the Umbrel login.
+GitHub Runner, Grafana Alloy, and Cursor Worker keep their pages on the Umbrel Docker network. Those pages are behind the Umbrel login (`PROXY_AUTH_ADD`). Scrypted uses the host network, so its process listens on the host; the tile on 3503 is still behind the Umbrel login. Orca has no web UI. The tile on 3505 is a pairing note, also behind the Umbrel login. The websocket is published only on `100.114.244.65:6768`.
 
 ### GitHub Runner
 
@@ -159,6 +160,24 @@ It depends on the official `qbittorrent` app. Add an instance whose URL is `http
 
 Downloads follow the official qBittorrent app. Compose mounts `${UMBREL_ROOT}/data/storage/downloads` at `/downloads` read-only and sets `DOWNLOADS_PATH=/downloads`. The manifest has `permissions: [STORAGE_DOWNLOADS]` and a `folderAccess` entry with id `umbrel-downloads` on service `web`. umbrelOS 2 rewrites `/data/storage/downloads` to `/home/Downloads` and treats that mount as the `umbrel-downloads` slot. When the slot's source is `/External/hudson/downloads`, that directory is the one mounted at `/downloads`. The slot is per app, so set this app's Downloads folder to the same path qBittorrent is using. Details are in `jonbeckman-qbitwebui/README.md`.
 
+### Orca
+
+`ghcr.io/jonbeckman/orca`, built here from `debian:12-slim` with Orca server v1.4.284 baked in. The archive checksum is `ed9885a892e59f373a0d192e982d1d56b60b9e776133d5c20bdcad9a744c11fa` from `orca-server-sha256sums.txt` on that release. The first push to `master` pins the image digest and bumps this app's version. Until that commit, compose names `ghcr.io/jonbeckman/orca:0.1.0` with a `pinned-by-ci` comment.
+
+The container is `jonbeckman-orca_server_1`. That name is set in compose so it stays off the hand-made container `orca-server`. Stop `orca-server` first. Both want `100.114.244.65:6768`.
+
+There is no Orca web UI. umbrelOS still requires a `port`, and this store's lint requires `app_proxy` with `PROXY_AUTH_ADD`. The tile is port 3505, a static note served by the `info` container on the Umbrel network. The server container is on `orca_private` and publishes `6768` only on `ORCA_ADDRESS` (default `100.114.244.65`). `exports.sh` sets that variable before compose. The process runs:
+
+```
+/opt/orca-server/bin/orca-ide serve --port 6768 --pairing-address "$ORCA_ADDRESS" --supervise
+```
+
+`--allow-public` is absent. `--bind` is absent because the Tailscale address is not an interface inside the container. Docker's port publish is the host bind. `tty: true` is set because `--supervise` hides the pairing URL when stdout is not a terminal. The URL is read with `sudo docker logs jonbeckman-orca_server_1 2>&1 | grep -i pair`, then pasted into Orca desktop → Remote Orca Servers → Add Server. Agent logins are `orca-ide account add --agent claude` inside the container.
+
+The server runs as root with `/var/run/docker.sock` and `/home/umbrel` mounted at `/host/umbrel`. That is host access. `HOME=/root` and `/opt` persist under `${APP_DATA_DIR}`. The entrypoint copies the baked tree to `/opt/orca-server` when the persisted copy's version marker differs, because the volume hides the image's `/opt`. `ORCA_TELEMETRY_DISABLED=1`. Memory is `2g` with `memswap_limit: 2g`. Restart is `unless-stopped`.
+
+Details, including why a container-only environment override does not move the published port, are in `jonbeckman-orca/README.md`.
+
 ## Images
 
 | Image | Built here | Base |
@@ -167,6 +186,7 @@ Downloads follow the official qBittorrent app. Compose mounts `${UMBREL_ROOT}/da
 | `ghcr.io/jonbeckman/github-runner-image` | yes | `ghcr.io/actions/actions-runner` and `node:24.15.0-bookworm-slim` |
 | `ghcr.io/jonbeckman/grafana-alloy-setup` | yes | `node:22-alpine` |
 | `ghcr.io/jonbeckman/cursor-worker` | yes | `ubuntu:24.04` and `node:24.15.0-bookworm-slim` |
+| `ghcr.io/jonbeckman/orca` | yes | `debian:12-slim` |
 | `docker:29.9.1-dind` | no | Docker official |
 | `grafana/alloy:v1.21.0` | no | Grafana official |
 | `koush/scrypted:v0.148.0-noble-full` | no | Scrypted official |
@@ -174,9 +194,9 @@ Downloads follow the official qBittorrent app. Compose mounts `${UMBREL_ROOT}/da
 
 Built images are `linux/amd64` only. The NUC is x86_64, and the Nub archive pinned in the runner Dockerfile is `nub-linux-x64`.
 
-Pull requests run the store lint (`node scripts/lint-store.mjs`) and build the four images without pushing them. There is no formatter and no typechecker in this repository, so CI does not run those. A push to `master` that changes an image source pushes the images to GHCR and commits digest pins into the compose files. That commit also bumps the app `version`, because a digest pin alone would not show up as an Umbrel update. The `ghcr.io/jonbeckman` tag in compose moves to the new version so the next pin still finds it. Until that commit lands, compose may name an image by tag with a `# pinned-by-ci` marker. The GHCR packages must be public or the pull is unauthorized.
+Pull requests run the store lint (`node scripts/lint-store.mjs`) and build the five images without pushing them. There is no formatter and no typechecker in this repository, so CI does not run those. A push to `master` that changes an image source pushes the images to GHCR and commits digest pins into the compose files. That commit also bumps the app `version`, because a digest pin alone would not show up as an Umbrel update. The `ghcr.io/jonbeckman` tag in compose moves to the new version so the next pin still finds it. Until that commit lands, compose may name an image by tag with a `# pinned-by-ci` marker. The GHCR packages must be public or the pull is unauthorized.
 
-The workflow tries to mark the four packages public. If it cannot, open each package under GitHub → Packages and set the visibility to public. The Umbrel has no registry credentials.
+The workflow tries to mark the five packages public. If it cannot, open each package under GitHub → Packages and set the visibility to public. The Umbrel has no registry credentials.
 
 Base image digests in the Dockerfiles and compose files are pinned now. Our image digests are pinned by the workflow after the first green build on `master`.
 
@@ -203,6 +223,7 @@ Images this repository builds are not Renovate's job. The Images workflow on `ma
 - Scrypted migration doc (`docs.scrypted.app/maintenance/migration.html`): copying the volume directory is the database move onto another install. Docker install docs: HomeKit uses host networking. Upstream compose: `SCRYPTED_DOCKER_AVAHI=true` on host networking requires stopping the host avahi daemon.
 - qbitwebui 2.45.0: `Dockerfile` sets `PORT=3000`, `DATABASE_PATH=/data/qbitwebui.db`, `SALT_PATH=/data/.salt`, and the log line is `Server running on port ${port}`. `src/server/utils/crypto.ts` requires `ENCRYPTION_KEY` of at least 32 characters. GHCR tag `2.45.0` and `latest` both resolve to `sha256:16902a917228443595d5faf5953d38e8a635d57b6054dbd7dbd86d49d4d6c782`.
 - Official `qbittorrent` in getumbrel/umbrel-apps: volume `${UMBREL_ROOT}/data/storage/downloads:/downloads`, `permissions: [STORAGE_DOWNLOADS]`, WebUI on container port 8080, tile port 8094, default login `admin` / `adminadmin`. umbrelOS 2 `patchComposeFile` rewrites `/data/storage/downloads` to `/home/Downloads`. `getFolderAccessSlots` turns a mount of `/Home/Downloads` into the `umbrel-downloads` slot, and a saved source such as `/External/hudson/downloads` replaces the bind. `APP_SEED` is `derive_entropy("app-<id>-seed")` in `legacy-compat/app-script`.
+- Orca v1.4.284 `orca-server-linux-x64.tar.gz` checksum `ed9885a892e59f373a0d192e982d1d56b60b9e776133d5c20bdcad9a744c11fa` from `orca-server-sha256sums.txt`, confirmed by hashing the archive. The archive root is `orca-server-1.4.284-linux-x64/`, and `bin/orca-ide` is a shell wrapper around the bundled Node. `orca-ide serve --help` lists `--port`, `--bind`, `--pairing-address`, `--allow-public`, and `--supervise`. A local run of that binary printed `public addresses are refused` without `--allow-public`, bound `0.0.0.0` inside the process, and advertised `ws://100.114.244.65:<port>`. With `--supervise` and no TTY it printed `Pairing URL: hidden because this supervised server is not writing to a terminal`. With a TTY it printed `Pairing URL: orca://pair?...`. `debian:12-slim` amd64 manifest digest `sha256:311f7a192fd9a92b165a86b32fa3aae9005b11849bfb1db2d4fd784559ee464f`. umbrelOS `AppManifestSchema` requires `port` even when the app has no web UI (`packages/umbreld/source/modules/apps/schema.ts`). `patchComposeFile` sets `container_name` to `<app-id>_<service>_1` only when compose left it empty.
 - Nub 0.9.6 docs and the published `nub-linux-x64.tar.gz.sha256` (`77220dc6deb6ebbdb0a282c61b80a157e32016e088f3632d8fb4bf74a931e4ce`), confirmed by running the binary.
 - `nubjs/setup-nub` `v0.6.0` `action.yml`: an exact nub version already at `$RUNNER_TOOL_CACHE/nub/<version>/$RUNNER_ARCH/bin/nub` is reused.
 - tester-army e2e docs: replay files live under `.e2e/cache` or `E2E_CACHE_DIR`; browser binaries follow Playwright's `PLAYWRIGHT_BROWSERS_PATH`.
@@ -232,3 +253,5 @@ CI lints the store and does not start umbrelOS. Still unchecked on the NUC: inst
 Also unchecked on the NUC: installing Scrypted, the Umbrel login in front of port 3503, HomeKit `_hap._tcp` showing up on a Mac after the move, whether the HomeKit advertiser and the host `avahi-daemon` can both hold UDP 5353, opening a v0.122.0 `scrypted.db` in v0.148.0, and the custom-folder screen accepting `/Home/scrypted-import-from-denny/scrypted` as the `/import` source. `/Apps` is not a valid custom-mount source. The image digest was read from the registry; the container was not started here.
 
 Also unchecked on the NUC: installing qbitwebui, the Umbrel login in front of port 3504, `ENCRYPTION_KEY` actually receiving `APP_SEED` from umbreld, and the Downloads slot resolving to `/External/hudson/downloads` after that folder is selected on this app. The image digest was read from the registry. The container was not started here.
+
+Also unchecked on the NUC: installing Orca, the Umbrel login in front of port 3505, Docker publishing `100.114.244.65:6768` while `orca-server` is stopped, and `orca-ide account add --agent claude` against a real Claude login. The image was built from this Dockerfile on the builder. A container with `ORCA_ADDRESS=127.0.0.1` copied the tree onto an empty `/opt` volume, printed a pairing URL under `tty` plus `--init`, refused `ORCA_ADDRESS=0.0.0.0`, and accepted a TCP connection on the published host port. That run did not use `100.114.244.65` and was not on the Umbrel. The GHCR digest does not exist until the Images workflow pushes `ghcr.io/jonbeckman/orca`.
