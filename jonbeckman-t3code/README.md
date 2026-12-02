@@ -1,0 +1,105 @@
+# T3 Code
+
+Unofficial packaging of [T3 Code](https://github.com/pingdotgg/t3code) for this Umbrel. The archive is `t3-0.1.13-linux-x64.tar.gz` from [v0.1.13](https://github.com/pingdotgg/t3code/releases/tag/v0.1.13) (MIT source, T3 Tools, Inc.). This app is not affiliated with or endorsed by T3 Tools, Inc. The icon in this directory is original. It is not a T3 Code logo.
+
+The image is `ghcr.io/jonbeckman/t3code`, built from `server/Dockerfile`. Until the Images workflow on `master` pins it, compose names the tag `0.1.0` with a `pinned-by-ci` comment.
+
+The T3 web UI is port **3773**, published only as `100.114.244.65:3773:3773`. The Umbrel tile is port **3506**, a setup page behind the Umbrel login. The tile is not proxied to T3. `app_proxy` in front of T3 interferes with pairing and WebSockets.
+
+## Pair
+
+The container name is `jonbeckman-t3code_server_1`. The setup page is `jonbeckman-t3code_info_1`.
+
+Open the tile, press **Create pairing link**, and open that URL from a browser or the T3 app on the same tailnet. The link looks like `http://100.114.244.65:3773/pair#token=...`. It expires in 15 minutes. Treat it like a password. Do not paste it into a log, a chat, or a screenshot.
+
+The page runs this command inside the info container. Checked against the v0.1.13 binary: `t3 auth pairing --help` lists `create`, and `t3 auth pairing create --help` lists `--base-url` as the public base URL for a `/pair#token=...` link.
+
+```
+t3 auth pairing create --base-dir /data --base-url http://$T3_ADDRESS:3773 --json --ttl 15m --log-level error
+```
+
+`--json` is how that command prints a `pairUrl` field instead of a sentence. The info process captures stdout and stderr. It returns `pairUrl` on the HTTP response. It does not write the URL, the token, or the CLI output to its own logs. A failure log is the exit code and the stderr byte count.
+
+v0.1.13 `t3 serve` also prints a startup token on its own stdout (`Token:`, `Pairing URL:`, `App link:`, and a QR code). `serve.mjs` drops those lines before they reach the container log and writes `suppressed pairing details` once. The startup token is not shown on the tile. Use the button.
+
+The page answers only loopback, the Docker bridge gateway, and this app's `app_proxy` container. On umbrelOS 2 the proxy sidecar is not started, and the host gateway is the bridge gateway. Another app's container on `umbrel_main_network` is refused.
+
+## Address
+
+`T3_ADDRESS` is the host address Docker publishes and the host in the pairing URL. The default is `100.114.244.65`.
+
+`exports.sh` exports `T3_ADDRESS` when it is unset. Umbrel sources that file before compose. Compose writes the same default again:
+
+```yaml
+ports:
+  - "${T3_ADDRESS:-100.114.244.65}:3773:3773"
+```
+
+Set `T3_ADDRESS` in the environment that starts the app to move both the published port and the link. A value saved only as a container environment variable changes the link and leaves the published port on the previous address.
+
+Inside the container the process is:
+
+```
+t3 serve --host 0.0.0.0 --port 3773 --base-dir /data
+```
+
+`--host 0.0.0.0` is the listen address in the container network namespace. The Tailscale address is not an interface there. Docker's port publish is the host bind, and it is the Tailscale address only. v0.1.13's private-network connection gate (`closeNonPrivateNetworkConnections`) runs only when `privateNetworkOnly` is set. That flag is set when the host was left unset and `--lan` selected a private bind. This app passes an explicit host, so the gate is off. Reaching the server still requires the published Tailscale address.
+
+The server container is on the compose network `t3_private`, not on `umbrel_main_network`. Another app cannot open `jonbeckman-t3code_server_1:3773`. The info container stays on the Umbrel network so the tile proxy can reach port 3506. 3506 is not published on the host. 3773 is not on the Umbrel network.
+
+## Agents
+
+Claude Code is not in the image. The Claude Code license is not the MIT license of the T3 Code source. On first start, when `$HOME/.local/bin/claude` is missing, the entrypoint runs:
+
+```
+curl -fsSL https://claude.ai/install.sh | bash
+```
+
+The Grok CLI is the same pattern, with `https://x.ai/cli/install.sh`, when `grok` is missing. Each install is limited to 120 seconds. Installer output is discarded. A failure logs `warning: ... install failed; t3 serve will continue` and the server still starts. The next start tries again while the binary is missing.
+
+`HOME=/data` and `PATH` includes `/data/.local/bin`, so the binaries and their auth state persist on `${APP_DATA_DIR}/data/t3-home`. Sign in from the Umbrel:
+
+```
+sudo docker exec -it jonbeckman-t3code_server_1 claude auth login
+```
+
+`claude setup-token` is the other Claude login. A token you already have can be provided as `CLAUDE_CODE_OAUTH_TOKEN`. Do not write that token into this repository or into a compose file.
+
+```
+sudo docker exec -it jonbeckman-t3code_server_1 grok login --device-auth
+```
+
+Or set `XAI_API_KEY` in T3 Code under Settings → Providers. Do not commit the key.
+
+Antigravity (Google Gemini) is not preinstalled. In the T3 UI: Settings → Providers → enable Antigravity → install the managed runtime → Sign in (Google OAuth or a Gemini API key). T3 Code downloads that runtime, about 1.25 GiB, to `/data/tools/antigravity-acp/linux-x64/` when you enable it.
+
+`git`, `ssh`, `gh`, `curl`, `tar`, and `gzip` are in the image. `gh` is not logged in.
+
+## Data and limits
+
+Compose mounts:
+
+- `${APP_DATA_DIR}/data/t3-home` at `/data` (`HOME` and `T3CODE_HOME`)
+- `${APP_DATA_DIR}/data/projects` at `/data/projects`
+
+`hooks/pre-start` creates those directories and chowns them to uid 1000 before compose starts. `t3-home` is mode 0700. The server runs as uid 1000. There is no privileged mode, no Docker socket, and no `/home/umbrel` mount.
+
+The archive is unpacked at `/usr/lib/jonbeckman-t3code`. The binary's `RUNPATH` is `$ORIGIN/lib` (`libatomic.so.1` ships in the archive). `client/` next to the binary is the web UI. `/usr/local/bin/t3` is a symlink to that binary. The checksum is `64e0f8446d3f618b157d4e5a0a6808ab3c8bf1a1b3e44eab3100e554be05e5d7`.
+
+`T3CODE_SERVER_BROWSER_SANDBOX=0` so a headless browser tab does not fail when unprivileged user namespaces are unavailable. The server memory cap is `2g`, and `memswap_limit` is `2g`. A local `t3 serve` sat near 470 MB resident, and `t3 auth pairing create` peaked near 320 MB, so the info container is `768m` with the same swap cap. Restart is `unless-stopped`.
+
+The image tag moves to a digest on the first green Images run on `master`. That commit also bumps this app's version. Until then, Umbrel would pull `ghcr.io/jonbeckman/t3code:0.1.0`, which does not exist until that push. Install after the pin commit.
+
+## What was checked on the v0.1.13 binary
+
+On the archive itself, after the checksum matched:
+
+- `t3 --version` prints `t3 v0.1.13`.
+- `t3 serve --help` lists `--host`, `--port`, `--base-dir`, and `--lan`. The description says serve prints pairing details.
+- `t3 auth pairing create --help` lists `--base-url` and `--json`.
+- A local `t3 serve --host 127.0.0.1 --port <free> --base-dir <dir>` printed `Token:`, `Pairing URL:`, and `App link:` on stdout, then a QR code. The token was 12 characters. Those strings did not appear on any other stdout line. stderr was empty.
+- While that server was running, `t3 auth pairing create --base-dir <dir> --base-url http://127.0.0.1:<port> --json --log-level error` exited 0, wrote JSON with `pairUrl` and `expiresAt` to stdout, and wrote nothing to stderr. `pairUrl` was `http://127.0.0.1:<port>/pair#token=...`. `GET /pair` returned the web app.
+- `ldd` on `t3` needs `libstdc++.so.6`, `libgcc_s.so.1`, and libc from the system, and `libatomic.so.1` from `$ORIGIN/lib`.
+- The ELF `RUNPATH` is `$ORIGIN/lib`. A symlink at another path still printed `t3 v0.1.13`.
+
+The container image was not built in the environment that wrote this file. Docker was not installed there. The Dockerfile is the check CI runs.

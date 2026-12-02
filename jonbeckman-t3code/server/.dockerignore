@@ -1,0 +1,7 @@
+*
+!Dockerfile
+!entrypoint.sh
+!info.mjs
+!info.html
+!page.js
+!serve.mjs

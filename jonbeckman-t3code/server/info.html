@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>T3 Code</title>
+  <style>
+    :root { color-scheme: light dark; font-family: sans-serif; }
+    body { margin: 0 auto; max-width: 46rem; padding: 1.25rem; line-height: 1.45; }
+    h1 { font-size: 1.4rem; }
+    section { border: 1px solid #8884; border-radius: 8px; padding: 0.8rem 1rem; margin: 0.8rem 0; }
+    code, pre, input { font-family: ui-monospace, monospace; }
+    pre { padding: 0.6rem 0.8rem; overflow: auto; }
+    input { width: 100%; box-sizing: border-box; padding: 0.4rem; }
+    button { font: inherit; margin-top: 0.6rem; margin-right: 0.4rem; }
+    .warn { padding: 0.6rem 0.8rem; border: 1px solid currentColor; }
+    .err { color: #b00020; }
+    .muted { opacity: 0.75; }
+  </style>
+</head>
+<body>
+  <h1>T3 Code</h1>
+  <p class="warn">Unofficial packaging of <a href="https://github.com/pingdotgg/t3code">github.com/pingdotgg/t3code</a> (MIT). This app is not affiliated with or endorsed by T3 Tools, Inc. The tile icon is not their logo.</p>
+  <p>This page is the Umbrel tile. T3 Code's own web UI is not served here. That UI is on port 3773, published only on this Umbrel's Tailscale address (<code>T3_ADDRESS</code>, default <code>100.114.244.65</code>). It is not published on <code>0.0.0.0</code>.</p>
+
+  <section>
+    <h2>Pair a device</h2>
+    <p>Create a one-time link, then open it from a phone or browser that is on the same tailnet. Treat the link like a password. It is shown on this page and is not written to <code>docker logs</code>. It expires in 15 minutes.</p>
+    <button id="create" type="button">Create pairing link</button>
+    <p id="status" class="muted"></p>
+    <label>Pairing link <input id="url" type="text" readonly value=""></label>
+    <button id="copy" type="button">Copy</button>
+  </section>
+
+  <section>
+    <h2>Sign in to an agent</h2>
+    <p>T3 Code drives the agents you install in this container. Claude Code and the Grok CLI are installed on the first start into <code>/data/.local/bin</code>, which persists with the app data. They are not baked into the image. A failed install does not stop the server. Antigravity is not preinstalled. T3 Code downloads its managed runtime when you turn that provider on.</p>
+    <p>Claude Code. On the Umbrel:</p>
+    <pre>sudo docker exec -it jonbeckman-t3code_server_1 claude auth login</pre>
+    <p><code>claude setup-token</code> is the other login. A token you already have can be <code>CLAUDE_CODE_OAUTH_TOKEN</code> in the container environment. Do not put that token in this app's files.</p>
+    <p>Grok:</p>
+    <pre>sudo docker exec -it jonbeckman-t3code_server_1 grok login --device-auth</pre>
+    <p>Or set <code>XAI_API_KEY</code> in T3 Code under Settings, Providers. Do not commit the key.</p>
+    <p>Antigravity (Google Gemini): in the T3 UI, Settings, Providers, enable Antigravity, install the managed runtime, then Sign in with Google or a Gemini API key. The runtime is about 1.25 GiB and is stored at <code>/data/tools/antigravity-acp/linux-x64/</code>.</p>
+  </section>
+
+  <p class="muted">The container is <code>jonbeckman-t3code_server_1</code>, user id 1000, memory cap 2g. It does not mount the Docker socket or <code>/home/umbrel</code>. Projects are <code>/data/projects</code>.</p>
+  <script src="/page.js"></script>
+</body>
+</html>
