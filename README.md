@@ -20,13 +20,13 @@ Open that store from the same menu and install an app the same way as an officia
 
 | App | ID | Version | Port | What it does |
 | --- | --- | --- | --- | --- |
-| GitHub Runner | `jonbeckman-github-runner` | 0.1.4 | 3500 | Self-hosted Actions runners for private repositories. One fresh container per job, inside a Docker daemon private to the app. |
-| Grafana Alloy | `jonbeckman-grafana-alloy` | 0.1.5 | 3501 | Host metrics, container metrics, container logs, runner `/metrics`, and an internal OTLP receiver, shipped to Grafana Cloud. |
-| Cursor Worker | `jonbeckman-cursor-worker` | 0.1.2 | 3502 | Cursor cloud agents on this Umbrel. A My Machines worker named `umbrel`. |
+| GitHub Runner | `jonbeckman-github-runner` | 0.1.5 | 3500 | Self-hosted Actions runners for private repositories. One fresh container per job, inside a Docker daemon private to the app. |
+| Grafana Alloy | `jonbeckman-grafana-alloy` | 0.1.6 | 3501 | Host metrics, container metrics, container logs, runner `/metrics`, and an internal OTLP receiver, shipped to Grafana Cloud. |
+| Cursor Worker | `jonbeckman-cursor-worker` | 0.1.3 | 3502 | Cursor cloud agents on this Umbrel. A My Machines worker named `umbrel`. |
 | Scrypted | `jonbeckman-scrypted` | 0.1.2 | 3503 | Home video and HomeKit. Host network so `_hap._tcp` reaches the LAN. HTTP is 11081, HTTPS is 11443. |
 | qbitwebui | `jonbeckman-qbitwebui` | 0.1.0 | 3504 | Web UI for the official qBittorrent app. Talks to `qbittorrent_server_1:8080`. Downloads are the `umbrel-downloads` slot, read-only. |
-| Orca | `jonbeckman-orca` | 0.1.1 | 3505 | Headless Orca server. Clients pair over a websocket on the Tailscale address, port 6768. The tile is a pairing note. |
-| T3 Code | `jonbeckman-t3code` | 0.1.0 | 3506 | Unofficial packaging of T3 Code. The web UI is on the Tailscale address, port 3773. The tile creates a pairing link. |
+| Orca | `jonbeckman-orca` | 0.1.2 | 3505 | Headless Orca server. Clients pair over a websocket on the Tailscale address, port 6768. The tile is a pairing note. |
+| T3 Code | `jonbeckman-t3code` | 0.1.1 | 3506 | Unofficial packaging of T3 Code. The web UI is on the Tailscale address, port 3773. The tile creates a pairing link. |
 
 GitHub Runner, Grafana Alloy, and Cursor Worker keep their pages on the Umbrel Docker network. Those pages are behind the Umbrel login (`PROXY_AUTH_ADD`). Scrypted uses the host network, so its process listens on the host; the tile on 3503 is still behind the Umbrel login. Orca has no web UI. The tile on 3505 is a pairing note, also behind the Umbrel login. The websocket is published only on `100.114.244.65:6768`. T3 Code's own web UI is not the tile. The tile on 3506 is a setup page behind the Umbrel login. The T3 server is published only on `100.114.244.65:3773`.
 
