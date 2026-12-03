@@ -3,23 +3,25 @@
 # digest. Renovate may bump that digest. The T3 version and checksum are
 # pinned here; the Images workflow pins this image's own digest.
 #
-# Claude Code is not installed in this image. Its license is not the MIT
-# license of T3 Code. The entrypoint installs it on first start, into the
-# persisted home, and continues if that install fails.
+# Node is the official 22.22.0 image, copied in. Debian 12's nodejs package
+# is 18, and T3's managed providers need 22.13 or newer. OpenCode 2 is
+# @opencode/cli, pinned to 2.4.3. OpenCode 1 is not installed.
+FROM node:22.22.0-bookworm-slim@sha256:dd9d21971ec4395903fa6143c2b9267d048ae01ca6d3ea96f16cb30df6187d94 AS node
+
 FROM debian:12-slim@sha256:311f7a192fd9a92b165a86b32fa3aae9005b11849bfb1db2d4fd784559ee464f
 
 ENV DEBIAN_FRONTEND=noninteractive
 
 # libstdc++6 and libgcc-s1 are the host libraries the t3 ELF needs.
 # libatomic is shipped in the archive (RUNPATH $ORIGIN/lib) and is not
-# installed from apt. nodejs is for the setup page and the log filter.
-# gh is not in bookworm, so it comes from GitHub's apt repository.
+# installed from apt. gh is not in bookworm, so it comes from GitHub's
+# apt repository.
 RUN printf '#!/bin/sh\nexit 101\n' > /usr/sbin/policy-rc.d \
  && chmod 0755 /usr/sbin/policy-rc.d \
  && apt-get update \
  && apt-get install -y --no-install-recommends \
       ca-certificates curl tar gzip git openssh-client \
-      libstdc++6 libgcc-s1 nodejs \
+      libstdc++6 libgcc-s1 \
  && install -d -m 0755 /etc/apt/keyrings \
  && curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg \
       -o /etc/apt/keyrings/githubcli-archive-keyring.gpg \
@@ -34,10 +36,21 @@ RUN printf '#!/bin/sh\nexit 101\n' > /usr/sbin/policy-rc.d \
  && command -v curl \
  && command -v ssh \
  && command -v gh \
- && command -v node \
- && command -v tar \
- && command -v bash \
- && command -v timeout
+ && command -v tar
+
+COPY --from=node /usr/local/bin/node /usr/local/bin/node
+COPY --from=node /usr/local/lib/node_modules /usr/local/lib/node_modules
+RUN ln -sf ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
+ && ln -sf ../lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx \
+ && node --version | grep -qx 'v22.22.0'
+
+# T3 Code's provider doc: OpenCode 2 is @opencode/cli and needs 2.0.18 or
+# newer. 2.4.3 is the release this Umbrel's mayflower host runs. The
+# package's linux-x64 binary prints "opencode v2.4.3".
+ARG OPENCODE_VERSION=2.4.3
+RUN npm install -g "@opencode/cli@${OPENCODE_VERSION}" \
+ && opencode --version | grep -qx "opencode v${OPENCODE_VERSION}" \
+ && command -v opencode
 
 # Checksum of t3-0.1.13-linux-x64.tar.gz from the v0.1.13 release.
 # The archive root is t3-0.1.13-linux-x64/. strip-components leaves t3
@@ -59,9 +72,10 @@ RUN curl -fsSL -o /tmp/t3.tar.gz \
  && t3 --version | grep -qx "t3 v${T3_VERSION}"
 
 COPY entrypoint.sh /usr/local/bin/jonbeckman-t3code-serve
-COPY serve.mjs info.mjs info.html page.js /opt/jonbeckman-t3code/
+COPY serve.mjs info.mjs opencode-config.mjs info.html page.js /opt/jonbeckman-t3code/
 RUN chmod 0755 /usr/local/bin/jonbeckman-t3code-serve \
  && chmod 0644 /opt/jonbeckman-t3code/serve.mjs /opt/jonbeckman-t3code/info.mjs \
+      /opt/jonbeckman-t3code/opencode-config.mjs \
       /opt/jonbeckman-t3code/info.html /opt/jonbeckman-t3code/page.js \
  && groupadd --gid 1000 t3 \
  && useradd --uid 1000 --gid 1000 --home-dir /data --no-create-home --shell /bin/bash t3 \

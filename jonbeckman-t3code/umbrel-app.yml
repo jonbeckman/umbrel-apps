@@ -22,20 +22,13 @@ description: >-
   minutes. Treat it like a password.
 
 
-  Claude Code and the Grok CLI are installed on first start into the
-  persisted home. They are not baked into the image. Sign in with:
-
-
-  sudo docker exec -it jonbeckman-t3code_server_1 claude auth login
-
-
-  sudo docker exec -it jonbeckman-t3code_server_1 grok login --device-auth
-
-
-  Antigravity is not preinstalled. Enable it in Settings, Providers.
-  The container runs as uid 1000, memory cap 2g, with no Docker socket
-  and no /home/umbrel mount. T3_ADDRESS changes the published address.
-  The default is 100.114.244.65. Set it before Umbrel starts the app.
+  OpenCode 2.4.3 is installed in the image. The first start writes
+  /data/.config/opencode/opencode.json for Splash on mayflower when that
+  file is missing. Antigravity is enabled in Settings, Providers, and
+  downloads its managed runtime there. The container runs as uid 1000,
+  memory cap 2g, with no Docker socket and no /home/umbrel mount.
+  T3_ADDRESS changes the published address. The default is
+  100.114.244.65. Set it before Umbrel starts the app.
 releaseNotes: >-
   Unofficial packaging of T3 Code v0.1.13. Pairing links are created from the tile and are not written to container logs.
 developer: T3 Tools, Inc.

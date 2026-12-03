@@ -47,33 +47,17 @@ t3 serve --host 0.0.0.0 --port 3773 --base-dir /data
 
 The server container is on the compose network `t3_private`, not on `umbrel_main_network`. Another app cannot open `jonbeckman-t3code_server_1:3773`. The info container stays on the Umbrel network so the tile proxy can reach port 3506. 3506 is not published on the host. 3773 is not on the Umbrel network.
 
-## Agents
+## Providers
 
-Claude Code is not in the image. The Claude Code license is not the MIT license of the T3 Code source. On first start, when `$HOME/.local/bin/claude` is missing, the entrypoint runs:
+Node.js is 22.22.0, copied from the official `node:22.22.0-bookworm-slim` image. Debian 12's `nodejs` package is 18. T3 Code's managed provider runtimes need 22.13 or newer.
 
-```
-curl -fsSL https://claude.ai/install.sh | bash
-```
+OpenCode 2 is installed at image build with `npm install -g @opencode/cli@2.4.3`. T3 Code's provider doc says OpenCode 2 ships as `@opencode/cli` and needs 2.0.18 or newer. `opencode --version` prints `opencode v2.4.3`. OpenCode 1 is not installed. The linux-x64 binary links only libc and needs glibc 2.17 or newer, which Debian 12 has.
 
-The Grok CLI is the same pattern, with `https://x.ai/cli/install.sh`, when `grok` is missing. Each install is limited to 120 seconds. Installer output is discarded. A failure logs `warning: ... install failed; t3 serve will continue` and the server still starts. The next start tries again while the binary is missing.
-
-`HOME=/data` and `PATH` includes `/data/.local/bin`, so the binaries and their auth state persist on `${APP_DATA_DIR}/data/t3-home`. Sign in from the Umbrel:
-
-```
-sudo docker exec -it jonbeckman-t3code_server_1 claude auth login
-```
-
-`claude setup-token` is the other Claude login. A token you already have can be provided as `CLAUDE_CODE_OAUTH_TOKEN`. Do not write that token into this repository or into a compose file.
-
-```
-sudo docker exec -it jonbeckman-t3code_server_1 grok login --device-auth
-```
-
-Or set `XAI_API_KEY` in T3 Code under Settings → Providers. Do not commit the key.
+`OPENCODE_SPLASH_BASE_URL` defaults to `https://mayflower.skate-pence.ts.net:8000/v1`. On startup, if that variable is non-empty and `$HOME/.config/opencode/opencode.json` does not exist, the entrypoint writes that file with Node's `JSON.stringify`. The model is `splash/local/atomicchat-uncensored`. The provider is an OpenAI-compatible Splash endpoint. `apiKey` is the placeholder `splash`. Tailscale Serve on mayflower is what limits access. A file that already exists is not replaced. Enable OpenCode in T3 Code under Settings → Providers.
 
 Antigravity (Google Gemini) is not preinstalled. In the T3 UI: Settings → Providers → enable Antigravity → install the managed runtime → Sign in (Google OAuth or a Gemini API key). T3 Code downloads that runtime, about 1.25 GiB, to `/data/tools/antigravity-acp/linux-x64/` when you enable it.
 
-`git`, `ssh`, `gh`, `curl`, `tar`, and `gzip` are in the image. `gh` is not logged in.
+`git`, `ssh`, `gh`, `curl`, `tar`, and `gzip` are in the image. `gh` is not logged in. `HOME=/data` and `PATH` includes `/data/.local/bin` and `/usr/local/bin`.
 
 ## Data and limits
 
@@ -101,5 +85,7 @@ On the archive itself, after the checksum matched:
 - While that server was running, `t3 auth pairing create --base-dir <dir> --base-url http://127.0.0.1:<port> --json --log-level error` exited 0, wrote JSON with `pairUrl` and `expiresAt` to stdout, and wrote nothing to stderr. `pairUrl` was `http://127.0.0.1:<port>/pair#token=...`. `GET /pair` returned the web app.
 - `ldd` on `t3` needs `libstdc++.so.6`, `libgcc_s.so.1`, and libc from the system, and `libatomic.so.1` from `$ORIGIN/lib`.
 - The ELF `RUNPATH` is `$ORIGIN/lib`. A symlink at another path still printed `t3 v0.1.13`.
+
+`@opencode/cli@2.4.3` was installed with npm on linux x64. `opencode --version` printed `opencode v2.4.3`. `ldd` on the platform binary shows libc only, and the glibc symbol versions stop at 2.17.
 
 The container image was not built in the environment that wrote this file. Docker was not installed there. The Dockerfile is the check CI runs.

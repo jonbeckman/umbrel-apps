@@ -1,9 +1,7 @@
 #!/bin/sh
-# Optional agent CLIs, then the log filter in front of t3 serve.
-# Claude Code and the Grok CLI are installed on first start into
-# $HOME/.local/bin. A failure is a warning. t3 serve still starts.
-# Installer output is discarded so a script cannot print a secret into
-# the container log. Pairing lines from t3 serve are removed by serve.mjs.
+# Validate the published address, write OpenCode's Splash config when
+# one is not already on disk, then run the log filter in front of t3 serve.
+# Pairing lines from t3 serve are removed by serve.mjs.
 set -eu
 
 export HOME="${HOME:-/data}"
@@ -31,25 +29,12 @@ fi
 
 mkdir -p "$HOME/.local/bin" /data/projects
 
-install_cli() {
-  name="$1"
-  url="$2"
-  bin="$3"
-  if [ -x "$HOME/.local/bin/$bin" ]; then
-    return 0
+# An existing file is a person's config. Do not replace it.
+if [ -n "${OPENCODE_SPLASH_BASE_URL:-}" ] && [ ! -e "$HOME/.config/opencode/opencode.json" ]; then
+  if ! node /opt/jonbeckman-t3code/opencode-config.mjs; then
+    echo "warning: OpenCode config was not written; t3 serve will continue" >&2
   fi
-  echo "installing ${name}" >&2
-  if ! timeout 120 bash -o pipefail -c 'curl -fsSL "$1" | bash >/dev/null 2>&1' -- "$url"; then
-    echo "warning: ${name} install failed; t3 serve will continue" >&2
-    return 0
-  fi
-  if [ ! -x "$HOME/.local/bin/$bin" ]; then
-    echo "warning: ${name} install did not provide ${bin}; t3 serve will continue" >&2
-  fi
-}
-
-install_cli "Claude Code" "https://claude.ai/install.sh" "claude"
-install_cli "Grok CLI" "https://x.ai/cli/install.sh" "grok"
+fi
 
 cd /data/projects
 exec node /opt/jonbeckman-t3code/serve.mjs

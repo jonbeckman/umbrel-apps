@@ -33,15 +33,9 @@
   </section>
 
   <section>
-    <h2>Sign in to an agent</h2>
-    <p>T3 Code drives the agents you install in this container. Claude Code and the Grok CLI are installed on the first start into <code>/data/.local/bin</code>, which persists with the app data. They are not baked into the image. A failed install does not stop the server. Antigravity is not preinstalled. T3 Code downloads its managed runtime when you turn that provider on.</p>
-    <p>Claude Code. On the Umbrel:</p>
-    <pre>sudo docker exec -it jonbeckman-t3code_server_1 claude auth login</pre>
-    <p><code>claude setup-token</code> is the other login. A token you already have can be <code>CLAUDE_CODE_OAUTH_TOKEN</code> in the container environment. Do not put that token in this app's files.</p>
-    <p>Grok:</p>
-    <pre>sudo docker exec -it jonbeckman-t3code_server_1 grok login --device-auth</pre>
-    <p>Or set <code>XAI_API_KEY</code> in T3 Code under Settings, Providers. Do not commit the key.</p>
-    <p>Antigravity (Google Gemini): in the T3 UI, Settings, Providers, enable Antigravity, install the managed runtime, then Sign in with Google or a Gemini API key. The runtime is about 1.25 GiB and is stored at <code>/data/tools/antigravity-acp/linux-x64/</code>.</p>
+    <h2>Providers</h2>
+    <p>OpenCode 2.4.3 (<code>opencode</code> on <code>PATH</code>) is installed in the image. On first start, if <code>/data/.config/opencode/opencode.json</code> is missing, the server writes one that uses Splash on mayflower (<code>OPENCODE_SPLASH_BASE_URL</code>, default <code>https://mayflower.skate-pence.ts.net:8000/v1</code>). A file that is already there is kept. The model is <code>splash/local/atomicchat-uncensored</code>. The config's <code>apiKey</code> is the placeholder <code>splash</code>. Tailscale Serve is what limits who can reach that API. Enable OpenCode in the T3 UI under Settings, Providers.</p>
+    <p>Antigravity (Google Gemini) is not preinstalled. In the T3 UI, Settings, Providers, enable Antigravity, install the managed runtime, then Sign in with Google or a Gemini API key. The runtime is about 1.25 GiB and is stored at <code>/data/tools/antigravity-acp/linux-x64/</code>.</p>
   </section>
 
   <p class="muted">The container is <code>jonbeckman-t3code_server_1</code>, user id 1000, memory cap 2g. It does not mount the Docker socket or <code>/home/umbrel</code>. Projects are <code>/data/projects</code>.</p>

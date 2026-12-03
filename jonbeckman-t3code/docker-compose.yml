@@ -72,6 +72,10 @@ services:
       # Same default on the published port below. exports.sh sets this
       # before compose runs, so an already-exported T3_ADDRESS wins.
       T3_ADDRESS: ${T3_ADDRESS:-100.114.244.65}
+      # Splash on mayflower. Tailscale Serve is the access control. The
+      # value "splash" in the OpenCode config is a placeholder, not a secret.
+      # An existing $HOME/.config/opencode/opencode.json is not replaced.
+      OPENCODE_SPLASH_BASE_URL: ${OPENCODE_SPLASH_BASE_URL:-https://mayflower.skate-pence.ts.net:8000/v1}
       PATH: /data/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
     ports:
       # 100.114.244.65:3773:3773 when T3_ADDRESS is unset. Never 0.0.0.0.
@@ -84,7 +88,7 @@ services:
       interval: 30s
       timeout: 5s
       retries: 5
-      start_period: 240s
+      start_period: 45s
     logging:
       driver: json-file
       options:
