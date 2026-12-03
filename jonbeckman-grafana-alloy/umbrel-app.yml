@@ -3,7 +3,7 @@ id: jonbeckman-grafana-alloy
 name: Grafana Alloy
 icon: https://raw.githubusercontent.com/jonbeckman/umbrel-apps/master/jonbeckman-grafana-alloy/icon.svg
 category: networking
-version: "0.1.6"
+version: "0.1.7"
 tagline: Ship this Umbrel's metrics and logs to Grafana Cloud
 description: >-
   Grafana Alloy on this Umbrel, outbound only, using the official
@@ -33,7 +33,7 @@ description: >-
   forwards only GET and HEAD. Host /proc, /sys, and / are mounted
   read-only for the exporters.
 releaseNotes: >-
-  Image update: ghcr.io/jonbeckman/grafana-alloy-setup 0.1.5 (1ab21b5f61da) -> 0.1.5 (f26313a864a4).
+  Image update: ghcr.io/jonbeckman/grafana-alloy-setup 0.1.6 (f26313a864a4) -> 0.1.6 (afaf7be69fc2).
 developer: Grafana Labs
 website: https://grafana.com/oss/alloy/
 dependencies: []

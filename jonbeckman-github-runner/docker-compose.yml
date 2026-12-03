@@ -44,7 +44,7 @@ services:
 
   manager:
     # pinned-by-ci: the image workflow on master replaces this tag with a digest.
-    image: ghcr.io/jonbeckman/github-runner-manager:0.1.5@sha256:4443d876b8cbdfbe7a074fcb5542cbd48099a256a24e26359834bf2e5026741e
+    image: ghcr.io/jonbeckman/github-runner-manager:0.1.6@sha256:863f030f3ac444d7981cc50156777061a627b02c1e7a23f9b86a4694a9cc8c3e
     restart: on-failure
     init: true
     stop_grace_period: 30s
@@ -65,7 +65,7 @@ services:
       # once, not on every health check.
       APP_PROXY_HOST: jonbeckman-github-runner_app_proxy_1
       # pinned-by-ci
-      RUNNER_IMAGE: ghcr.io/jonbeckman/github-runner-image:0.1.5@sha256:fadb20d08ec533f1203272066db5cc3daa239c26a106c5a7a75e78850c3564ab
+      RUNNER_IMAGE: ghcr.io/jonbeckman/github-runner-image:0.1.6@sha256:efc233435a19b451638b610e360e78ad72079b745a95e83b7a98214021697ddf
     volumes:
       - ${APP_DATA_DIR}/data/sock:/sock
       - ${APP_DATA_DIR}/data/manager:/state

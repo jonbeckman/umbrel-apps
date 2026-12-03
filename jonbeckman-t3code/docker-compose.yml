@@ -10,7 +10,7 @@ services:
 
   info:
     # pinned-by-ci: the image workflow on master replaces this tag with a digest.
-    image: ghcr.io/jonbeckman/t3code:0.1.2
+    image: ghcr.io/jonbeckman/t3code:0.1.3@sha256:0f78f9d4c90f58ba39b24e2e07b1a46ad3161f831965d5ab38701a1920c451ba
     container_name: jonbeckman-t3code_info_1
     restart: unless-stopped
     init: true
@@ -53,7 +53,7 @@ services:
   # host publish. app_proxy does not point at this service.
   server:
     # pinned-by-ci: the image workflow on master replaces this tag with a digest.
-    image: ghcr.io/jonbeckman/t3code:0.1.2
+    image: ghcr.io/jonbeckman/t3code:0.1.3@sha256:0f78f9d4c90f58ba39b24e2e07b1a46ad3161f831965d5ab38701a1920c451ba
     container_name: jonbeckman-t3code_server_1
     restart: unless-stopped
     init: true

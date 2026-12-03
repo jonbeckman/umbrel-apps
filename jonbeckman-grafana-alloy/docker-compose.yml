@@ -9,7 +9,7 @@ services:
   # proxy. The host socket is mounted only here. Alloy talks to the proxy.
   setup:
     # pinned-by-ci: the image workflow on master replaces this tag with a digest.
-    image: ghcr.io/jonbeckman/grafana-alloy-setup:0.1.6@sha256:f26313a864a4331e356fffb37d61aa677066365872f1bd439a076358fdb8ca71
+    image: ghcr.io/jonbeckman/grafana-alloy-setup:0.1.7@sha256:afaf7be69fc22b9c0ed050cd9d9e8bb5d09c452480d75f65e85ff02ba187e8a7
     restart: unless-stopped
     init: true
     mem_limit: 96m
