@@ -133,23 +133,23 @@ test('success logs the expiry only', () => {
   assert.match(src, /'--base-url',\s*\n\s*baseUrl/);
 });
 
-test('compose binds 3773 to T3_ADDRESS and advertises T3_BASE_HOST on the 0.1.2 tag', () => {
+test('compose binds 3773 to T3_ADDRESS and advertises T3_BASE_HOST on the 0.1.4 tag', () => {
   const compose = readFileSync(path.join(appDir, 'docker-compose.yml'), 'utf8');
   const manifest = readFileSync(path.join(appDir, 'umbrel-app.yml'), 'utf8');
   const exportsSh = readFileSync(path.join(appDir, 'exports.sh'), 'utf8');
   const readme = readFileSync(path.join(root, 'README.md'), 'utf8');
-  assert.match(manifest, /^version:\s*"0\.1\.2"/m);
+  assert.match(manifest, /^version:\s*"0\.1\.4"/m);
   assert.match(exportsSh, /export T3_ADDRESS="\$\{T3_ADDRESS:-100\.114\.244\.65\}"/);
   assert.match(exportsSh, /export T3_BASE_HOST="\$\{T3_BASE_HOST:-umbrel\.skate-pence\.ts\.net\}"/);
   assert.match(compose, /T3_BASE_HOST: \$\{T3_BASE_HOST:-umbrel\.skate-pence\.ts\.net\}/);
   assert.match(compose, /"\$\{T3_ADDRESS:-100\.114\.244\.65\}:3773:3773"/);
   assert.doesNotMatch(compose, /0\.0\.0\.0:3773/);
-  assert.equal(compose.match(/image: ghcr\.io\/jonbeckman\/t3code:0\.1\.2\s*$/gm)?.length, 2);
-  assert.doesNotMatch(compose, /t3code:0\.1\.1/);
-  assert.doesNotMatch(compose, /t3code:0\.1\.2@sha256:/);
-  assert.match(readme, /\| T3 Code \| `jonbeckman-t3code` \| 0\.1\.2 \|/);
+  assert.equal(compose.match(/image: ghcr\.io\/jonbeckman\/t3code:0\.1\.4\s*$/gm)?.length, 2);
+  assert.doesNotMatch(compose, /t3code:0\.1\.3/);
+  assert.doesNotMatch(compose, /t3code:0\.1\.4@sha256:/);
+  assert.match(readme, /\| T3 Code \| `jonbeckman-t3code` \| 0\.1\.4 \|/);
 
-  const version = '0.1.2';
+  const version = '0.1.4';
   const ref = `ghcr.io/jonbeckman/t3code:${version}`;
   const pin = new RegExp(`${ref.replaceAll('/', '\\/')}(?:@sha256:[a-f0-9]{64})?`, 'g');
   assert.equal(compose.match(pin)?.length, 2);
@@ -165,10 +165,10 @@ test('compose binds 3773 to T3_ADDRESS and advertises T3_BASE_HOST on the 0.1.2 
     readme,
   });
   assert.equal(planned.changed, true);
-  assert.equal(planned.version, '0.1.3');
+  assert.equal(planned.version, '0.1.5');
   assert.equal(pinned.match(new RegExp(`${ref.replaceAll('/', '\\/')}@${digest}`, 'g'))?.length, 2);
-  assert.match(planned.compose, new RegExp(`ghcr\\.io/jonbeckman/t3code:0\\.1\\.3@${digest}`));
-  assert.match(planned.readme, /\| T3 Code \| `jonbeckman-t3code` \| 0\.1\.3 \|/);
+  assert.match(planned.compose, new RegExp(`ghcr\\.io/jonbeckman/t3code:0\\.1\\.5@${digest}`));
+  assert.match(planned.readme, /\| T3 Code \| `jonbeckman-t3code` \| 0\.1\.5 \|/);
 });
 
 test('the tile receives the pairing link and the process log does not', async () => {

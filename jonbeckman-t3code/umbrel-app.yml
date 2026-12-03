@@ -3,7 +3,7 @@ id: jonbeckman-t3code
 name: T3 Code
 icon: https://raw.githubusercontent.com/jonbeckman/umbrel-apps/master/jonbeckman-t3code/icon.svg
 category: developer
-version: "0.1.3"
+version: "0.1.4"
 tagline: T3 Code server on the tailnet, unofficial packaging
 description: >-
   Unofficial packaging of T3 Code v0.1.13 from
@@ -28,13 +28,17 @@ description: >-
 
   OpenCode 2.4.3 is installed in the image. The first start writes
   /data/.config/opencode/opencode.json for Splash on mayflower when that
-  file is missing. Antigravity is enabled in Settings, Providers, and
-  downloads its managed runtime there. The container runs as uid 1000,
+  file is missing. The same start fills /data/userdata/settings.json when
+  linkedEnvironmentsEnabled or addProjectBaseDirectory is absent. Those
+  values become true and /data/projects. A value already stored, including
+  false or another directory, is not replaced. Antigravity is enabled in
+  Settings, Providers, and downloads its managed runtime there. The
+  container runs as uid 1000,
   memory cap 2g, with no Docker socket and no /home/umbrel mount.
   T3_ADDRESS changes the published bind. T3_BASE_HOST changes the host
   in the pairing link. Set both before Umbrel starts the app.
 releaseNotes: >-
-  Image update: ghcr.io/jonbeckman/t3code 0.1.2 -> 0.1.2 (0f78f9d4c90f).
+  First boot fills absent T3 settings: linked environments on, and addProjectBaseDirectory /data/projects. Existing values are left as stored.
 developer: T3 Tools, Inc.
 website: https://t3.codes
 dependencies: []
