@@ -1,7 +1,8 @@
 #!/bin/sh
 # Validate the published address, write OpenCode's Splash config when
-# one is not already on disk, then run the log filter in front of t3 serve.
-# Pairing lines from t3 serve are removed by serve.mjs.
+# one is not already on disk, fill absent T3 settings, then run the log
+# filter in front of t3 serve. Pairing lines from t3 serve are removed
+# by serve.mjs.
 set -eu
 
 export HOME="${HOME:-/data}"
@@ -37,6 +38,12 @@ if [ -n "${OPENCODE_SPLASH_BASE_URL:-}" ] && [ ! -e "$HOME/.config/opencode/open
   if ! node /opt/jonbeckman-t3code/opencode-config.mjs; then
     echo "warning: OpenCode config was not written; t3 serve will continue" >&2
   fi
+fi
+
+# Create /data/userdata/settings.json, or fill only keys that are absent.
+# false and a custom addProjectBaseDirectory stay. Failure still starts t3.
+if ! node /opt/jonbeckman-t3code/settings.mjs; then
+  echo "warning: T3 settings were not seeded; t3 serve will continue" >&2
 fi
 
 cd /data/projects

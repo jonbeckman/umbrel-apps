@@ -2,7 +2,7 @@
 
 Unofficial packaging of [T3 Code](https://github.com/pingdotgg/t3code) for this Umbrel. The archive is `t3-0.1.13-linux-x64.tar.gz` from [v0.1.13](https://github.com/pingdotgg/t3code/releases/tag/v0.1.13) (MIT source, T3 Tools, Inc.). This app is not affiliated with or endorsed by T3 Tools, Inc. The icon in this directory is original. It is not a T3 Code logo.
 
-The image is `ghcr.io/jonbeckman/t3code`, built from `server/Dockerfile`. Compose names the tag `0.1.2` with a `pinned-by-ci` comment and no digest, so the Images workflow on `master` can build that tag and pin it. The tag matches `version` in `umbrel-app.yml`. `scripts/pin-images.mjs` looks for `ghcr.io/jonbeckman/t3code:<version>` and fails when the tag is still `0.1.1`.
+The image is `ghcr.io/jonbeckman/t3code`, built from `server/Dockerfile`. Compose names the tag `0.1.4` with a `pinned-by-ci` comment and no digest, so the Images workflow on `master` can build that tag and pin it. The tag matches `version` in `umbrel-app.yml`. `scripts/pin-images.mjs` looks for `ghcr.io/jonbeckman/t3code:<version>` and fails when the tag is still an older one.
 
 The T3 web UI is port **3773**, published only as `100.114.244.65:3773:3773`. Pairing links advertise `http://umbrel.skate-pence.ts.net:3773`. The Umbrel tile is port **3506**, a setup page behind the Umbrel login. The tile is not proxied to T3. `app_proxy` in front of T3 interferes with pairing and WebSockets.
 
@@ -61,6 +61,17 @@ OpenCode 2 is installed at image build with `npm install -g @opencode/cli@2.4.3`
 
 `OPENCODE_SPLASH_BASE_URL` defaults to `https://mayflower.skate-pence.ts.net:8000/v1`. On startup, if that variable is non-empty and `$HOME/.config/opencode/opencode.json` does not exist, the entrypoint writes that file with Node's `JSON.stringify`. The model is `splash/local/atomicchat-uncensored`. The provider is an OpenAI-compatible Splash endpoint. `apiKey` is the placeholder `splash`. Tailscale Serve on mayflower is what limits access. A file that already exists is not replaced. Enable OpenCode in T3 Code under Settings → Providers.
 
+Before `t3 serve`, `settings.mjs` creates `/data/userdata` at mode 0700 and `/data/projects` when that directory is missing. When `/data/userdata/settings.json` is missing it is written at mode 0600:
+
+```json
+{
+  "linkedEnvironmentsEnabled": true,
+  "addProjectBaseDirectory": "/data/projects"
+}
+```
+
+`linkedEnvironmentsEnabled` turns on links to other machines. `addProjectBaseDirectory` is where added projects go. A file that already exists is parsed as JSON. A key that is already present is left alone, including `false` and a directory that is not `/data/projects`. Other keys stay. The rewritten file is mode 0600. A file that is not a JSON object is left unchanged, and `t3 serve` still starts. The next start fills only keys that are still absent.
+
 Antigravity (Google Gemini) is not preinstalled. In the T3 UI: Settings → Providers → enable Antigravity → install the managed runtime → Sign in (Google OAuth or a Gemini API key). T3 Code downloads that runtime, about 1.25 GiB, to `/data/tools/antigravity-acp/linux-x64/` when you enable it.
 
 `git`, `ssh`, `gh`, `curl`, `tar`, and `gzip` are in the image. `gh` is not logged in. `HOME=/data` and `PATH` includes `/data/.local/bin` and `/usr/local/bin`.
@@ -78,7 +89,7 @@ The archive is unpacked at `/usr/lib/jonbeckman-t3code`. The binary's `RUNPATH` 
 
 `T3CODE_SERVER_BROWSER_SANDBOX=0` so a headless browser tab does not fail when unprivileged user namespaces are unavailable. The server memory cap is `2g`, and `memswap_limit` is `2g`. A local `t3 serve` sat near 470 MB resident, and `t3 auth pairing create` peaked near 320 MB, so the info container is `768m` with the same swap cap. Restart is `unless-stopped`.
 
-The Images workflow on `master` builds `ghcr.io/jonbeckman/t3code` tagged with the version in `umbrel-app.yml`, then `scripts/pin-images.mjs` writes that digest onto every `ghcr.io/jonbeckman/t3code:<version>` ref. This compose file therefore names `0.1.2` with no digest. The same job runs `scripts/bump-for-image-updates.mjs --base HEAD`, which sees the new digest and bumps the app version again, retargeting the tag so the next pin still finds it. Until that commit, Umbrel would pull `ghcr.io/jonbeckman/t3code:0.1.2`, which does not exist until the push. Install after the pin commit.
+The Images workflow on `master` builds `ghcr.io/jonbeckman/t3code` tagged with the version in `umbrel-app.yml`, then `scripts/pin-images.mjs` writes that digest onto every `ghcr.io/jonbeckman/t3code:<version>` ref. This compose file therefore names `0.1.4` with no digest. The same job runs `scripts/bump-for-image-updates.mjs --base HEAD`, which sees the new digest and bumps the app version again, retargeting the tag so the next pin still finds it. Until that commit, Umbrel would pull `ghcr.io/jonbeckman/t3code:0.1.4`, which does not exist until the push. Install after the pin commit.
 
 ## What was checked on the v0.1.13 binary
 

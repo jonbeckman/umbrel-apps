@@ -17,4 +17,4 @@ jobs:
       - name: Lint store
         run: node scripts/lint-store.mjs
       - name: Unit tests
-        run: node --test jonbeckman-t3code/server/info.test.mjs
+        run: node --test jonbeckman-t3code/server/info.test.mjs jonbeckman-t3code/server/settings.test.mjs
