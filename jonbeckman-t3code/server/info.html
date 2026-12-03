@@ -21,11 +21,11 @@
 <body>
   <h1>T3 Code</h1>
   <p class="warn">Unofficial packaging of <a href="https://github.com/pingdotgg/t3code">github.com/pingdotgg/t3code</a> (MIT). This app is not affiliated with or endorsed by T3 Tools, Inc. The tile icon is not their logo.</p>
-  <p>This page is the Umbrel tile. T3 Code's own web UI is not served here. That UI is on port 3773, published only on this Umbrel's Tailscale address (<code>T3_ADDRESS</code>, default <code>100.114.244.65</code>). It is not published on <code>0.0.0.0</code>.</p>
+  <p>This page is the Umbrel tile. T3 Code's own web UI is not served here. Pairing links use <code>__T3_BASE_URL__</code>. Docker publishes port 3773 only on <code>__T3_BIND__</code> (<code>T3_ADDRESS</code>). It is not published on <code>0.0.0.0</code> or the LAN.</p>
 
   <section>
     <h2>Pair a device</h2>
-    <p>Create a one-time link, then open it from a phone or browser that is on the same tailnet. Treat the link like a password. It is shown on this page and is not written to <code>docker logs</code>. It expires in 15 minutes.</p>
+    <p>Create a one-time link, then open it from a phone or browser that is on the same tailnet. The link's host is <code>__T3_BASE_URL__</code>. T3 Code accepts that MagicDNS name on plain http. It does not accept the raw tailnet IPv4. Treat the link like a password. It is shown on this page and is not written to <code>docker logs</code>. It expires in 15 minutes.</p>
     <button id="create" type="button">Create pairing link</button>
     <p id="status" class="muted"></p>
     <label>Pairing link <input id="url" type="text" readonly value=""></label>

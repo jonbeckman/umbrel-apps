@@ -15,6 +15,9 @@ if [ "$cmd" != "serve" ]; then
   exit 64
 fi
 
+# T3_ADDRESS is the Docker host bind only. Pairing links use T3_BASE_HOST.
+# A hostname here would not be an interface on the host, and 0.0.0.0 would
+# publish port 3773 on the LAN.
 address="${T3_ADDRESS:-100.114.244.65}"
 case "$address" in
   ""|0.0.0.0|::|::0|"[::]"|"*")

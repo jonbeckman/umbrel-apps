@@ -3,7 +3,7 @@ id: jonbeckman-t3code
 name: T3 Code
 icon: https://raw.githubusercontent.com/jonbeckman/umbrel-apps/master/jonbeckman-t3code/icon.svg
 category: developer
-version: "0.1.1"
+version: "0.1.2"
 tagline: T3 Code server on the tailnet, unofficial packaging
 description: >-
   Unofficial packaging of T3 Code v0.1.13 from
@@ -11,11 +11,15 @@ description: >-
   with or endorsed by T3 Tools, Inc. The icon is not their logo.
 
 
-  The T3 web UI is not this tile. It is served by t3 on port 3773,
-  published only on this Umbrel's Tailscale address (T3_ADDRESS, default
-  100.114.244.65). It is not published on 0.0.0.0. The tile on port 3506
-  is a setup page behind the Umbrel login. It creates a one-time pairing
-  link on demand. That link is not written to container logs.
+  The T3 web UI is not this tile. It is served by t3 on port 3773.
+  Docker publishes that port only on this Umbrel's Tailscale IPv4
+  (T3_ADDRESS, default 100.114.244.65), not on 0.0.0.0 or the LAN.
+  Pairing links advertise the MagicDNS name (T3_BASE_HOST, default
+  umbrel.skate-pence.ts.net) because T3 Code accepts that name as a
+  tailnet host and rejects plain http to the raw tailnet IPv4. The tile
+  on port 3506 is a setup page behind the Umbrel login. It creates a
+  one-time pairing link on demand. That link is not written to container
+  logs.
 
 
   Open the link from a device on the same tailnet. It expires in 15
@@ -27,10 +31,10 @@ description: >-
   file is missing. Antigravity is enabled in Settings, Providers, and
   downloads its managed runtime there. The container runs as uid 1000,
   memory cap 2g, with no Docker socket and no /home/umbrel mount.
-  T3_ADDRESS changes the published address. The default is
-  100.114.244.65. Set it before Umbrel starts the app.
+  T3_ADDRESS changes the published bind. T3_BASE_HOST changes the host
+  in the pairing link. Set both before Umbrel starts the app.
 releaseNotes: >-
-  Image update: ghcr.io/jonbeckman/t3code 0.1.0 -> 0.1.0 (3f00152a239e).
+  Pairing links advertise http://umbrel.skate-pence.ts.net:3773 via T3_BASE_HOST. T3 Code accepts that MagicDNS name as a tailnet host and rejects plain http to the tailnet IPv4. Port 3773 still binds only to T3_ADDRESS.
 developer: T3 Tools, Inc.
 website: https://t3.codes
 dependencies: []

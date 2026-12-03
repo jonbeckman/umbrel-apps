@@ -26,9 +26,9 @@ Open that store from the same menu and install an app the same way as an officia
 | Scrypted | `jonbeckman-scrypted` | 0.1.2 | 3503 | Home video and HomeKit. Host network so `_hap._tcp` reaches the LAN. HTTP is 11081, HTTPS is 11443. |
 | qbitwebui | `jonbeckman-qbitwebui` | 0.1.0 | 3504 | Web UI for the official qBittorrent app. Talks to `qbittorrent_server_1:8080`. Downloads are the `umbrel-downloads` slot, read-only. |
 | Orca | `jonbeckman-orca` | 0.1.2 | 3505 | Headless Orca server. Clients pair over a websocket on the Tailscale address, port 6768. The tile is a pairing note. |
-| T3 Code | `jonbeckman-t3code` | 0.1.1 | 3506 | Unofficial packaging of T3 Code. The web UI is on the Tailscale address, port 3773. The tile creates a pairing link. |
+| T3 Code | `jonbeckman-t3code` | 0.1.2 | 3506 | Unofficial packaging of T3 Code. Pairing links use the MagicDNS name. Port 3773 is published only on the tailnet IPv4. |
 
-GitHub Runner, Grafana Alloy, and Cursor Worker keep their pages on the Umbrel Docker network. Those pages are behind the Umbrel login (`PROXY_AUTH_ADD`). Scrypted uses the host network, so its process listens on the host; the tile on 3503 is still behind the Umbrel login. Orca has no web UI. The tile on 3505 is a pairing note, also behind the Umbrel login. The websocket is published only on `100.114.244.65:6768`. T3 Code's own web UI is not the tile. The tile on 3506 is a setup page behind the Umbrel login. The T3 server is published only on `100.114.244.65:3773`.
+GitHub Runner, Grafana Alloy, and Cursor Worker keep their pages on the Umbrel Docker network. Those pages are behind the Umbrel login (`PROXY_AUTH_ADD`). Scrypted uses the host network, so its process listens on the host; the tile on 3503 is still behind the Umbrel login. Orca has no web UI. The tile on 3505 is a pairing note, also behind the Umbrel login. The websocket is published only on `100.114.244.65:6768`. T3 Code's own web UI is not the tile. The tile on 3506 is a setup page behind the Umbrel login. Pairing links use `http://umbrel.skate-pence.ts.net:3773`. Docker publishes port 3773 only on `100.114.244.65`.
 
 ### GitHub Runner
 
@@ -181,15 +181,15 @@ Details, including why a container-only environment override does not move the p
 
 ### T3 Code
 
-Unofficial packaging of [T3 Code](https://github.com/pingdotgg/t3code) v0.1.13 (MIT source). This store is not affiliated with or endorsed by T3 Tools, Inc. The icon is original. `ghcr.io/jonbeckman/t3code` is built here from `debian:12-slim`. The archive checksum is `64e0f8446d3f618b157d4e5a0a6808ab3c8bf1a1b3e44eab3100e554be05e5d7`. The first push to `master` pins the image digest and bumps this app's version. Until that commit, compose names `ghcr.io/jonbeckman/t3code:0.1.0` with a `pinned-by-ci` comment.
+Unofficial packaging of [T3 Code](https://github.com/pingdotgg/t3code) v0.1.13 (MIT source). This store is not affiliated with or endorsed by T3 Tools, Inc. The icon is original. `ghcr.io/jonbeckman/t3code` is built here from `debian:12-slim`. The archive checksum is `64e0f8446d3f618b157d4e5a0a6808ab3c8bf1a1b3e44eab3100e554be05e5d7`. Compose names `ghcr.io/jonbeckman/t3code:0.1.2` with a `pinned-by-ci` comment and no digest. The Images workflow on `master` builds that tag, pins the digest, and bumps this app's version again.
 
-The T3 web UI is not behind `app_proxy`. That proxy interferes with pairing and WebSockets. umbrelOS still requires a `port`, and this store's lint requires `app_proxy` with `PROXY_AUTH_ADD`. The tile is port 3506, a setup page on the Umbrel network. The server container is on `t3_private` and publishes `3773` only on `T3_ADDRESS` (default `100.114.244.65`). `exports.sh` sets that variable before compose. Inside the container the process runs:
+The T3 web UI is not behind `app_proxy`. That proxy interferes with pairing and WebSockets. umbrelOS still requires a `port`, and this store's lint requires `app_proxy` with `PROXY_AUTH_ADD`. The tile is port 3506, a setup page on the Umbrel network. The server container is on `t3_private` and publishes `3773` only on `T3_ADDRESS` (default `100.114.244.65`). Pairing links use `T3_BASE_HOST` (default `umbrel.skate-pence.ts.net`). `exports.sh` sets both before compose. Inside the container the process runs:
 
 ```
 t3 serve --host 0.0.0.0 --port 3773 --base-dir /data
 ```
 
-`--host 0.0.0.0` is the container listen address. The host publish is the Tailscale address. v0.1.13 `t3 serve` prints a startup pairing token on stdout. `serve.mjs` drops `Token:`, `Pairing URL:`, `App link:`, and the QR code before they reach the container log. The tile creates a later link with `t3 auth pairing create --base-url http://$T3_ADDRESS:3773` (`--json --ttl 15m`) and returns it only on the HTTP response.
+`--host 0.0.0.0` is the container listen address. The host publish is the Tailscale IPv4. v0.1.13 `t3 serve` prints a startup pairing token on stdout. `serve.mjs` drops `Token:`, `Pairing URL:`, `App link:`, and the QR code before they reach the container log. The tile creates a later link with `t3 auth pairing create --base-url http://$T3_BASE_HOST:3773` (`--json --ttl 15m`) and returns it only on the HTTP response. v0.1.13 `isTailnetHost` accepts a `*.ts.net` name and Tailscale IPv6 (`fd7a:115c:a1e0::/48`). It does not accept `100.64.0.0/10`, and `peerOrigin` rejects that plain-http address with `PeerLinkError`.
 
 Node.js 22.22.0 and OpenCode 2.4.3 (`@opencode/cli`) are in the image. OpenCode 1 is not. On first start the entrypoint writes `/data/.config/opencode/opencode.json` for Splash at `OPENCODE_SPLASH_BASE_URL` (default `https://mayflower.skate-pence.ts.net:8000/v1`) when that file is missing. Antigravity is not preinstalled. T3 Code downloads its managed runtime to `/data/tools/antigravity-acp/linux-x64/` when that provider is enabled. Details are in `jonbeckman-t3code/README.md`.
 

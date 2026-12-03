@@ -2,20 +2,20 @@
 
 Unofficial packaging of [T3 Code](https://github.com/pingdotgg/t3code) for this Umbrel. The archive is `t3-0.1.13-linux-x64.tar.gz` from [v0.1.13](https://github.com/pingdotgg/t3code/releases/tag/v0.1.13) (MIT source, T3 Tools, Inc.). This app is not affiliated with or endorsed by T3 Tools, Inc. The icon in this directory is original. It is not a T3 Code logo.
 
-The image is `ghcr.io/jonbeckman/t3code`, built from `server/Dockerfile`. Until the Images workflow on `master` pins it, compose names the tag `0.1.0` with a `pinned-by-ci` comment.
+The image is `ghcr.io/jonbeckman/t3code`, built from `server/Dockerfile`. Compose names the tag `0.1.2` with a `pinned-by-ci` comment and no digest, so the Images workflow on `master` can build that tag and pin it. The tag matches `version` in `umbrel-app.yml`. `scripts/pin-images.mjs` looks for `ghcr.io/jonbeckman/t3code:<version>` and fails when the tag is still `0.1.1`.
 
-The T3 web UI is port **3773**, published only as `100.114.244.65:3773:3773`. The Umbrel tile is port **3506**, a setup page behind the Umbrel login. The tile is not proxied to T3. `app_proxy` in front of T3 interferes with pairing and WebSockets.
+The T3 web UI is port **3773**, published only as `100.114.244.65:3773:3773`. Pairing links advertise `http://umbrel.skate-pence.ts.net:3773`. The Umbrel tile is port **3506**, a setup page behind the Umbrel login. The tile is not proxied to T3. `app_proxy` in front of T3 interferes with pairing and WebSockets.
 
 ## Pair
 
 The container name is `jonbeckman-t3code_server_1`. The setup page is `jonbeckman-t3code_info_1`.
 
-Open the tile, press **Create pairing link**, and open that URL from a browser or the T3 app on the same tailnet. The link looks like `http://100.114.244.65:3773/pair#token=...`. It expires in 15 minutes. Treat it like a password. Do not paste it into a log, a chat, or a screenshot.
+Open the tile, press **Create pairing link**, and open that URL from a browser or the T3 app on the same tailnet. The link looks like `http://umbrel.skate-pence.ts.net:3773/pair#token=...`. It expires in 15 minutes. Treat it like a password. Do not paste it into a log, a chat, or a screenshot.
 
 The page runs this command inside the info container. Checked against the v0.1.13 binary: `t3 auth pairing --help` lists `create`, and `t3 auth pairing create --help` lists `--base-url` as the public base URL for a `/pair#token=...` link.
 
 ```
-t3 auth pairing create --base-dir /data --base-url http://$T3_ADDRESS:3773 --json --ttl 15m --log-level error
+t3 auth pairing create --base-dir /data --base-url http://$T3_BASE_HOST:3773 --json --ttl 15m --log-level error
 ```
 
 `--json` is how that command prints a `pairUrl` field instead of a sentence. The info process captures stdout and stderr. It returns `pairUrl` on the HTTP response. It does not write the URL, the token, or the CLI output to its own logs. A failure log is the exit code and the stderr byte count.
@@ -26,16 +26,22 @@ The page answers only loopback, the Docker bridge gateway, and this app's `app_p
 
 ## Address
 
-`T3_ADDRESS` is the host address Docker publishes and the host in the pairing URL. The default is `100.114.244.65`.
+`T3_ADDRESS` is only the host address Docker publishes. The default is `100.114.244.65`. It has to be an IPv4 address. `server/entrypoint.sh` rejects a hostname, a wildcard, and anything that is not IPv4, so port 3773 cannot move to `0.0.0.0` or the LAN.
 
-`exports.sh` exports `T3_ADDRESS` when it is unset. Umbrel sources that file before compose. Compose writes the same default again:
+`T3_BASE_HOST` is the host in the pairing link. The default is `umbrel.skate-pence.ts.net`. v0.1.13 `isTailnetHost` (`packages/shared/src/hostClassification.ts`) returns true for a name ending in `.ts.net`, and for an IPv6 address in `fd7a:115c:a1e0::/48`. The comment there says shared `100.64.0.0/10` addresses alone do not identify Tailscale. `peerOrigin` in `apps/server/src/peer/PeerLinks.ts` then fails with `PeerLinkError` for plain http that is neither loopback nor a tailnet host. A link of `http://100.114.244.65:3773/...` is that case. The MagicDNS name is what the link advertises. Packets still arrive on the IPv4 publish.
+
+The info page checks `T3_BASE_HOST` before it runs `t3`. A DNS hostname or an IPv6 address is accepted. An IPv4 address, a URL (`http://...`, a slash, a query), and whitespace or control characters are rejected. The page shows `http://<T3_BASE_HOST>:3773` and the bind address. It does not write the pairing URL or the token to its logs. A failure log is the exit code and the stderr byte count.
+
+`exports.sh` exports both variables when they are unset. Umbrel sources that file before compose. Compose writes the same defaults again. The port mapping stays on `T3_ADDRESS`:
 
 ```yaml
 ports:
   - "${T3_ADDRESS:-100.114.244.65}:3773:3773"
 ```
 
-Set `T3_ADDRESS` in the environment that starts the app to move both the published port and the link. A value saved only as a container environment variable changes the link and leaves the published port on the previous address.
+The info service also receives `T3_BASE_HOST` (default `umbrel.skate-pence.ts.net`). The server service does not use it.
+
+Set `T3_ADDRESS` in the environment that starts the app to move the published port. Set `T3_BASE_HOST` there to change the link. A value saved only as a container environment variable changes the link, or the server's check, and leaves the published port on the previous address.
 
 Inside the container the process is:
 
@@ -72,7 +78,7 @@ The archive is unpacked at `/usr/lib/jonbeckman-t3code`. The binary's `RUNPATH` 
 
 `T3CODE_SERVER_BROWSER_SANDBOX=0` so a headless browser tab does not fail when unprivileged user namespaces are unavailable. The server memory cap is `2g`, and `memswap_limit` is `2g`. A local `t3 serve` sat near 470 MB resident, and `t3 auth pairing create` peaked near 320 MB, so the info container is `768m` with the same swap cap. Restart is `unless-stopped`.
 
-The image tag moves to a digest on the first green Images run on `master`. That commit also bumps this app's version. Until then, Umbrel would pull `ghcr.io/jonbeckman/t3code:0.1.0`, which does not exist until that push. Install after the pin commit.
+The Images workflow on `master` builds `ghcr.io/jonbeckman/t3code` tagged with the version in `umbrel-app.yml`, then `scripts/pin-images.mjs` writes that digest onto every `ghcr.io/jonbeckman/t3code:<version>` ref. This compose file therefore names `0.1.2` with no digest. The same job runs `scripts/bump-for-image-updates.mjs --base HEAD`, which sees the new digest and bumps the app version again, retargeting the tag so the next pin still finds it. Until that commit, Umbrel would pull `ghcr.io/jonbeckman/t3code:0.1.2`, which does not exist until the push. Install after the pin commit.
 
 ## What was checked on the v0.1.13 binary
 

@@ -86,6 +86,7 @@ ENV HOME=/data \
     T3CODE_HOME=/data \
     T3CODE_SERVER_BROWSER_SANDBOX=0 \
     T3_ADDRESS=100.114.244.65 \
+    T3_BASE_HOST=umbrel.skate-pence.ts.net \
     PATH=/data/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 
 USER 1000
