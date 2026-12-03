@@ -8,6 +8,7 @@ on:
       - "jonbeckman-grafana-alloy/setup/**"
       - "jonbeckman-cursor-worker/worker/**"
       - "jonbeckman-orca/server/**"
+      - "jonbeckman-t3code/server/**"
       - ".github/workflows/images.yml"
       - "scripts/pin-images.mjs"
   push:
@@ -18,6 +19,7 @@ on:
       - "jonbeckman-grafana-alloy/setup/**"
       - "jonbeckman-cursor-worker/worker/**"
       - "jonbeckman-orca/server/**"
+      - "jonbeckman-t3code/server/**"
       - ".github/workflows/images.yml"
       - "scripts/pin-images.mjs"
 
@@ -51,6 +53,7 @@ jobs:
           echo "alloy=$(version jonbeckman-grafana-alloy/umbrel-app.yml)" >> "$GITHUB_OUTPUT"
           echo "cursor=$(version jonbeckman-cursor-worker/umbrel-app.yml)" >> "$GITHUB_OUTPUT"
           echo "orca=$(version jonbeckman-orca/umbrel-app.yml)" >> "$GITHUB_OUTPUT"
+          echo "t3code=$(version jonbeckman-t3code/umbrel-app.yml)" >> "$GITHUB_OUTPUT"
 
       - name: Manager
         id: manager
@@ -112,13 +115,25 @@ jobs:
           push: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' }}
           tags: ghcr.io/jonbeckman/orca:${{ steps.ver.outputs.orca }}
 
+      - name: T3 Code
+        id: t3code
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+        with:
+          context: jonbeckman-t3code/server
+          file: jonbeckman-t3code/server/Dockerfile
+          platforms: linux/amd64
+          provenance: false
+          sbom: false
+          push: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' }}
+          tags: ghcr.io/jonbeckman/t3code:${{ steps.ver.outputs.t3code }}
+
       - name: Make packages public
         if: github.event_name == 'push' && github.ref == 'refs/heads/master'
         continue-on-error: true
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          for name in github-runner-manager github-runner-image grafana-alloy-setup cursor-worker orca; do
+          for name in github-runner-manager github-runner-image grafana-alloy-setup cursor-worker orca t3code; do
             gh api --method PUT "/user/packages/container/${name}/visibility" -f visibility=public \
               || echo "Could not mark ${name} public. Set it in GitHub Packages if the pull fails."
           done
@@ -132,7 +147,8 @@ jobs:
             "github-runner-image=${{ steps.runner.outputs.digest }}" \
             "grafana-alloy-setup=${{ steps.setup.outputs.digest }}" \
             "cursor-worker=${{ steps.cursor.outputs.digest }}" \
-            "orca=${{ steps.orca.outputs.digest }}"
+            "orca=${{ steps.orca.outputs.digest }}" \
+            "t3code=${{ steps.t3code.outputs.digest }}"
           # A digest-only commit does not change umbrel-app.yml version, so
           # the Umbrel would not offer it. Bump from this commit (HEAD) once.
           node scripts/bump-for-image-updates.mjs --base HEAD

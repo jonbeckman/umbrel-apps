@@ -1,0 +1,13 @@
+#!/bin/sh
+# The server and the setup page run as uid 1000. Create their data
+# directories before compose starts so the mounts are writable. Pairing
+# state and agent logins live under data/t3-home. Project files live under
+# data/projects, which compose mounts at /data/projects.
+set -eu
+uid=1000
+gid=1000
+base="${APP_DATA_DIR}/data"
+mkdir -p "${base}/t3-home" "${base}/projects"
+chown "${uid}:${gid}" "${base}/t3-home" "${base}/projects"
+chmod 0700 "${base}/t3-home"
+chmod 0755 "${base}/projects"

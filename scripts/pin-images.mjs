@@ -42,6 +42,11 @@ const files = [
     version: versionOf('jonbeckman-orca/umbrel-app.yml'),
     names: ['orca'],
   },
+  {
+    file: 'jonbeckman-t3code/docker-compose.yml',
+    version: versionOf('jonbeckman-t3code/umbrel-app.yml'),
+    names: ['t3code'],
+  },
 ];
 
 for (const item of files) {

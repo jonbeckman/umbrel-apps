@@ -26,8 +26,9 @@ Open that store from the same menu and install an app the same way as an officia
 | Scrypted | `jonbeckman-scrypted` | 0.1.2 | 3503 | Home video and HomeKit. Host network so `_hap._tcp` reaches the LAN. HTTP is 11081, HTTPS is 11443. |
 | qbitwebui | `jonbeckman-qbitwebui` | 0.1.0 | 3504 | Web UI for the official qBittorrent app. Talks to `qbittorrent_server_1:8080`. Downloads are the `umbrel-downloads` slot, read-only. |
 | Orca | `jonbeckman-orca` | 0.1.1 | 3505 | Headless Orca server. Clients pair over a websocket on the Tailscale address, port 6768. The tile is a pairing note. |
+| T3 Code | `jonbeckman-t3code` | 0.1.0 | 3506 | Unofficial packaging of T3 Code. The web UI is on the Tailscale address, port 3773. The tile creates a pairing link. |
 
-GitHub Runner, Grafana Alloy, and Cursor Worker keep their pages on the Umbrel Docker network. Those pages are behind the Umbrel login (`PROXY_AUTH_ADD`). Scrypted uses the host network, so its process listens on the host; the tile on 3503 is still behind the Umbrel login. Orca has no web UI. The tile on 3505 is a pairing note, also behind the Umbrel login. The websocket is published only on `100.114.244.65:6768`.
+GitHub Runner, Grafana Alloy, and Cursor Worker keep their pages on the Umbrel Docker network. Those pages are behind the Umbrel login (`PROXY_AUTH_ADD`). Scrypted uses the host network, so its process listens on the host; the tile on 3503 is still behind the Umbrel login. Orca has no web UI. The tile on 3505 is a pairing note, also behind the Umbrel login. The websocket is published only on `100.114.244.65:6768`. T3 Code's own web UI is not the tile. The tile on 3506 is a setup page behind the Umbrel login. The T3 server is published only on `100.114.244.65:3773`.
 
 ### GitHub Runner
 
@@ -178,6 +179,22 @@ The server runs as root with `/var/run/docker.sock` and `/home/umbrel` mounted a
 
 Details, including why a container-only environment override does not move the published port, are in `jonbeckman-orca/README.md`.
 
+### T3 Code
+
+Unofficial packaging of [T3 Code](https://github.com/pingdotgg/t3code) v0.1.13 (MIT source). This store is not affiliated with or endorsed by T3 Tools, Inc. The icon is original. `ghcr.io/jonbeckman/t3code` is built here from `debian:12-slim`. The archive checksum is `64e0f8446d3f618b157d4e5a0a6808ab3c8bf1a1b3e44eab3100e554be05e5d7`. The first push to `master` pins the image digest and bumps this app's version. Until that commit, compose names `ghcr.io/jonbeckman/t3code:0.1.0` with a `pinned-by-ci` comment.
+
+The T3 web UI is not behind `app_proxy`. That proxy interferes with pairing and WebSockets. umbrelOS still requires a `port`, and this store's lint requires `app_proxy` with `PROXY_AUTH_ADD`. The tile is port 3506, a setup page on the Umbrel network. The server container is on `t3_private` and publishes `3773` only on `T3_ADDRESS` (default `100.114.244.65`). `exports.sh` sets that variable before compose. Inside the container the process runs:
+
+```
+t3 serve --host 0.0.0.0 --port 3773 --base-dir /data
+```
+
+`--host 0.0.0.0` is the container listen address. The host publish is the Tailscale address. v0.1.13 `t3 serve` prints a startup pairing token on stdout. `serve.mjs` drops `Token:`, `Pairing URL:`, `App link:`, and the QR code before they reach the container log. The tile creates a later link with `t3 auth pairing create --base-url http://$T3_ADDRESS:3773` (`--json --ttl 15m`) and returns it only on the HTTP response.
+
+Node.js 22.22.0 and OpenCode 2.4.3 (`@opencode/cli`) are in the image. OpenCode 1 is not. On first start the entrypoint writes `/data/.config/opencode/opencode.json` for Splash at `OPENCODE_SPLASH_BASE_URL` (default `https://mayflower.skate-pence.ts.net:8000/v1`) when that file is missing. Antigravity is not preinstalled. T3 Code downloads its managed runtime to `/data/tools/antigravity-acp/linux-x64/` when that provider is enabled. Details are in `jonbeckman-t3code/README.md`.
+
+The server runs as uid 1000. Memory is `2g` with `memswap_limit: 2g`. There is no privileged mode, no Docker socket, and no `/home/umbrel` mount. `HOME` and `T3CODE_HOME` are `/data`. Projects are `/data/projects`. `T3CODE_SERVER_BROWSER_SANDBOX=0`.
+
 ## Images
 
 | Image | Built here | Base |
@@ -187,6 +204,7 @@ Details, including why a container-only environment override does not move the p
 | `ghcr.io/jonbeckman/grafana-alloy-setup` | yes | `node:22-alpine` |
 | `ghcr.io/jonbeckman/cursor-worker` | yes | `ubuntu:24.04` and `node:24.15.0-bookworm-slim` |
 | `ghcr.io/jonbeckman/orca` | yes | `debian:12-slim` |
+| `ghcr.io/jonbeckman/t3code` | yes | `debian:12-slim` and `node:22.22.0-bookworm-slim` |
 | `docker:29.9.1-dind` | no | Docker official |
 | `grafana/alloy:v1.21.0` | no | Grafana official |
 | `koush/scrypted:v0.148.0-noble-full` | no | Scrypted official |
@@ -194,9 +212,9 @@ Details, including why a container-only environment override does not move the p
 
 Built images are `linux/amd64` only. The NUC is x86_64, and the Nub archive pinned in the runner Dockerfile is `nub-linux-x64`.
 
-Pull requests run the store lint (`node scripts/lint-store.mjs`) and build the five images without pushing them. There is no formatter and no typechecker in this repository, so CI does not run those. A push to `master` that changes an image source pushes the images to GHCR and commits digest pins into the compose files. That commit also bumps the app `version`, because a digest pin alone would not show up as an Umbrel update. The `ghcr.io/jonbeckman` tag in compose moves to the new version so the next pin still finds it. Until that commit lands, compose may name an image by tag with a `# pinned-by-ci` marker. The GHCR packages must be public or the pull is unauthorized.
+Pull requests run the store lint (`node scripts/lint-store.mjs`) and build the six images without pushing them. There is no formatter and no typechecker in this repository, so CI does not run those. A push to `master` that changes an image source pushes the images to GHCR and commits digest pins into the compose files. That commit also bumps the app `version`, because a digest pin alone would not show up as an Umbrel update. The `ghcr.io/jonbeckman` tag in compose moves to the new version so the next pin still finds it. Until that commit lands, compose may name an image by tag with a `# pinned-by-ci` marker. The GHCR packages must be public or the pull is unauthorized.
 
-The workflow tries to mark the five packages public. If it cannot, open each package under GitHub → Packages and set the visibility to public. The Umbrel has no registry credentials.
+The workflow tries to mark the six packages public. If it cannot, open each package under GitHub → Packages and set the visibility to public. The Umbrel has no registry credentials.
 
 Base image digests in the Dockerfiles and compose files are pinned now. Our image digests are pinned by the workflow after the first green build on `master`.
 
@@ -223,6 +241,7 @@ Images this repository builds are not Renovate's job. The Images workflow on `ma
 - Scrypted migration doc (`docs.scrypted.app/maintenance/migration.html`): copying the volume directory is the database move onto another install. Docker install docs: HomeKit uses host networking. Upstream compose: `SCRYPTED_DOCKER_AVAHI=true` on host networking requires stopping the host avahi daemon.
 - qbitwebui 2.45.0: `Dockerfile` sets `PORT=3000`, `DATABASE_PATH=/data/qbitwebui.db`, `SALT_PATH=/data/.salt`, and the log line is `Server running on port ${port}`. `src/server/utils/crypto.ts` requires `ENCRYPTION_KEY` of at least 32 characters. GHCR tag `2.45.0` and `latest` both resolve to `sha256:16902a917228443595d5faf5953d38e8a635d57b6054dbd7dbd86d49d4d6c782`.
 - Official `qbittorrent` in getumbrel/umbrel-apps: volume `${UMBREL_ROOT}/data/storage/downloads:/downloads`, `permissions: [STORAGE_DOWNLOADS]`, WebUI on container port 8080, tile port 8094, default login `admin` / `adminadmin`. umbrelOS 2 `patchComposeFile` rewrites `/data/storage/downloads` to `/home/Downloads`. `getFolderAccessSlots` turns a mount of `/Home/Downloads` into the `umbrel-downloads` slot, and a saved source such as `/External/hudson/downloads` replaces the bind. `APP_SEED` is `derive_entropy("app-<id>-seed")` in `legacy-compat/app-script`.
+- T3 Code v0.1.13 `t3-0.1.13-linux-x64.tar.gz` checksum `64e0f8446d3f618b157d4e5a0a6808ab3c8bf1a1b3e44eab3100e554be05e5d7`, confirmed by hashing the archive. The archive root is `t3-0.1.13-linux-x64/`. `t3` is an ELF with `RUNPATH` `$ORIGIN/lib` (`libatomic.so.1` is in the archive) and needs `libstdc++.so.6` and `libgcc_s.so.1` from the system. `t3 serve --help` lists `--host`, `--port`, and `--base-dir`, and says serve prints pairing details. A local run printed `Token:`, `Pairing URL:`, and `App link:` on stdout and a QR code; those values were not on any other line. `t3 auth pairing create --help` lists `--base-url` and `--json`. While that server was running, `t3 auth pairing create --base-dir <dir> --base-url http://127.0.0.1:<port> --json --log-level error` wrote a `pairUrl` of `http://127.0.0.1:<port>/pair#token=...` and an `expiresAt`, and wrote nothing to stderr. `DEFAULT_PORT` in `apps/server/src/config.ts` at tag v0.1.13 is 3773. `closeNonPrivateNetworkConnections` runs only when `privateNetworkOnly` is set, which an explicit `--host` does not set. `@opencode/cli@2.4.3` prints `opencode v2.4.3` and its linux-x64 binary needs glibc 2.17. Node in the image is 22.22.0.
 - Orca v1.4.284 `orca-server-linux-x64.tar.gz` checksum `ed9885a892e59f373a0d192e982d1d56b60b9e776133d5c20bdcad9a744c11fa` from `orca-server-sha256sums.txt`, confirmed by hashing the archive. The archive root is `orca-server-1.4.284-linux-x64/`, and `bin/orca-ide` is a shell wrapper around the bundled Node. `orca-ide serve --help` lists `--port`, `--bind`, `--pairing-address`, `--allow-public`, and `--supervise`. A local run of that binary printed `public addresses are refused` without `--allow-public`, bound `0.0.0.0` inside the process, and advertised `ws://100.114.244.65:<port>`. With `--supervise` and no TTY it printed `Pairing URL: hidden because this supervised server is not writing to a terminal`. With a TTY it printed `Pairing URL: orca://pair?...`. `debian:12-slim` amd64 manifest digest `sha256:311f7a192fd9a92b165a86b32fa3aae9005b11849bfb1db2d4fd784559ee464f`. umbrelOS `AppManifestSchema` requires `port` even when the app has no web UI (`packages/umbreld/source/modules/apps/schema.ts`). `patchComposeFile` sets `container_name` to `<app-id>_<service>_1` only when compose left it empty.
 - Nub 0.9.6 docs and the published `nub-linux-x64.tar.gz.sha256` (`77220dc6deb6ebbdb0a282c61b80a157e32016e088f3632d8fb4bf74a931e4ce`), confirmed by running the binary.
 - `nubjs/setup-nub` `v0.6.0` `action.yml`: an exact nub version already at `$RUNNER_TOOL_CACHE/nub/<version>/$RUNNER_ARCH/bin/nub` is reused.
@@ -255,3 +274,5 @@ Also unchecked on the NUC: installing Scrypted, the Umbrel login in front of por
 Also unchecked on the NUC: installing qbitwebui, the Umbrel login in front of port 3504, `ENCRYPTION_KEY` actually receiving `APP_SEED` from umbreld, and the Downloads slot resolving to `/External/hudson/downloads` after that folder is selected on this app. The image digest was read from the registry. The container was not started here.
 
 Also unchecked on the NUC: installing Orca, the Umbrel login in front of port 3505, Docker publishing `100.114.244.65:6768` while `orca-server` is stopped, and `orca-ide account add --agent claude` against a real Claude login. The image was built from this Dockerfile on the builder. A container with `ORCA_ADDRESS=127.0.0.1` copied the tree onto an empty `/opt` volume, printed a pairing URL under `tty` plus `--init`, refused `ORCA_ADDRESS=0.0.0.0`, and accepted a TCP connection on the published host port. That run did not use `100.114.244.65` and was not on the Umbrel. The GHCR digest does not exist until the Images workflow pushes `ghcr.io/jonbeckman/orca`.
+
+Also unchecked on the NUC: installing T3 Code, the Umbrel login in front of port 3506, Docker publishing `100.114.244.65:3773`, a pairing link opened from another tailnet device, and OpenCode reaching Splash on mayflower. The v0.1.13 archive was hashed and the CLI was run on the builder. The image was not built there (Docker was not installed). The GHCR digest does not exist until the Images workflow pushes `ghcr.io/jonbeckman/t3code`.
