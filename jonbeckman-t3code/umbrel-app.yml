@@ -3,7 +3,7 @@ id: jonbeckman-t3code
 name: T3 Code
 icon: https://raw.githubusercontent.com/jonbeckman/umbrel-apps/master/jonbeckman-t3code/icon.svg
 category: developer
-version: "0.1.4"
+version: "0.1.5"
 tagline: T3 Code server on the tailnet, unofficial packaging
 description: >-
   Unofficial packaging of T3 Code v0.1.13 from
@@ -38,7 +38,7 @@ description: >-
   T3_ADDRESS changes the published bind. T3_BASE_HOST changes the host
   in the pairing link. Set both before Umbrel starts the app.
 releaseNotes: >-
-  First boot fills absent T3 settings: linked environments on, and addProjectBaseDirectory /data/projects. Existing values are left as stored.
+  Image update: ghcr.io/jonbeckman/t3code 0.1.4 -> 0.1.4 (4ef00337783b).
 developer: T3 Tools, Inc.
 website: https://t3.codes
 dependencies: []
