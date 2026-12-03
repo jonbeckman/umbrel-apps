@@ -1,14 +1,22 @@
 // Setup page behind the Umbrel login. T3's own UI is not this port.
 //
 // A button runs, with stdout captured:
-//   t3 auth pairing create --base-dir /data --base-url http://<T3_ADDRESS>:3773 --json --ttl 15m --log-level error
+//   t3 auth pairing create --base-dir /data --base-url http://<T3_BASE_HOST>:3773 --json --ttl 15m --log-level error
 // v0.1.13 --help names `pairing create` and `--base-url` ("a ready /pair#token=... link").
 // --json is the machine-readable form of that command. The URL is returned
 // on this HTTP response and is not written to this process's logs.
+//
+// T3_ADDRESS is the Docker publish address (tailnet IPv4). T3_BASE_HOST is
+// the host inside the pairing link. v0.1.13 isTailnetHost accepts a
+// *.ts.net name or an IPv6 address in fd7a:115c:a1e0::/48. It does not
+// accept 100.64.0.0/10, so http://100.114.244.65:3773 fails later with
+// PeerLinkError. The link advertises the MagicDNS name. The port stays
+// bound to the IPv4.
 import { createServer } from 'node:http';
 import { spawn } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { lookup } from 'node:dns/promises';
+import { isIP } from 'node:net';
 import { pathToFileURL } from 'node:url';
 
 const port = Number(process.argv[2] || process.env.PORT || 3506);
@@ -17,8 +25,10 @@ if (!Number.isInteger(port) || port < 1 || port > 65535) {
   process.exit(1);
 }
 
+export const DEFAULT_BASE_HOST = 'umbrel.skate-pence.ts.net';
+
 const HERE = new URL('.', import.meta.url);
-const html = readFileSync(new URL('./info.html', HERE));
+const html = readFileSync(new URL('./info.html', HERE), 'utf8');
 const script = readFileSync(new URL('./page.js', HERE));
 const CSP =
   "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'";
@@ -32,6 +42,70 @@ export function ipv4Problem(address) {
     return 'not-ipv4';
   }
   return '';
+}
+
+// Empty string means the host is usable in http://<host>:3773.
+// Accept a DNS hostname (the MagicDNS name is one) or an IPv6 address.
+// Reject IPv4, including the tailnet CGNAT address, and anything that is
+// already a URL.
+export function baseHostProblem(host) {
+  if (typeof host !== 'string' || host.length === 0) return 'empty';
+  if (host.length > 253) return 'not-host';
+  // Printable ASCII only: no spaces, tabs, newlines, or other controls.
+  if (/[^\u0021-\u007e]/.test(host)) return 'illegal-char';
+  if (host.includes('%')) return 'illegal-char';
+  if (host.includes('://') || /[\\/?#@]/.test(host)) return 'url';
+
+  const wrapped = host.startsWith('[') && host.endsWith(']');
+  const bare = wrapped ? host.slice(1, -1) : host;
+  if (!bare || bare.includes('[') || bare.includes(']')) return 'not-host';
+  if (/^\d{1,3}(?:\.\d{1,3}){3}$/.test(bare) || isIP(bare) === 4) return 'ipv4';
+  if (bare.includes(':') || wrapped) {
+    if (isIP(bare) !== 6) return 'not-host';
+    const lower = bare.toLowerCase();
+    if (lower === '::' || lower === '::0') return 'not-host';
+    // Dotted or hex IPv4-mapped form. isTailnetHost does not treat it as Tailscale.
+    if (lower.includes('.') || lower.startsWith('::ffff:')) return 'ipv4';
+    return '';
+  }
+  if (!isDnsHostname(bare)) return 'not-host';
+  return '';
+}
+
+function isDnsHostname(host) {
+  if (host.length > 253 || host.endsWith('.')) return false;
+  const labels = host.split('.');
+  if (labels.some((label) => label.length === 0)) return false;
+  return labels.every((label) => /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?$/.test(label));
+}
+
+export function advertisedOrigin(host) {
+  const wrapped = host.startsWith('[') && host.endsWith(']');
+  const bare = (wrapped ? host.slice(1, -1) : host).toLowerCase();
+  const formatted = bare.includes(':') ? `[${bare}]` : bare;
+  return `http://${formatted}:3773`;
+}
+
+export function escapeHtml(value) {
+  return String(value).replace(/[&<>"']/g, (ch) => ({
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '"': '&quot;',
+    "'": '&#39;',
+  }[ch]));
+}
+
+export function renderPage(template, { baseHost, bindAddress }) {
+  const baseText = baseHostProblem(baseHost)
+    ? 'T3_BASE_HOST is not a DNS hostname or an IPv6 address'
+    : advertisedOrigin(baseHost);
+  const bindText = ipv4Problem(bindAddress)
+    ? 'T3_ADDRESS is not a specific IPv4 address'
+    : bindAddress;
+  return String(template)
+    .replaceAll('__T3_BASE_URL__', escapeHtml(baseText))
+    .replaceAll('__T3_BIND__', escapeHtml(bindText));
 }
 
 export function bridgeGatewayIps(routeText) {
@@ -52,7 +126,7 @@ export function allowRequest(ip, { gateways, proxyIps }) {
 
 // Accept only the link this page asked t3 to mint. A stdout line that is
 // not that URL is refused, and nothing from the CLI is logged.
-export function pairingFromJson(text, address) {
+export function pairingFromJson(text, host) {
   let parsed;
   try {
     parsed = JSON.parse(text);
@@ -67,7 +141,13 @@ export function pairingFromJson(text, address) {
   } catch {
     return null;
   }
-  const expected = `http://${address}:3773`;
+  let expected;
+  try {
+    expected = new URL(advertisedOrigin(host)).origin;
+  } catch {
+    return null;
+  }
+  if (url.username || url.password) return null;
   if (url.origin !== expected || url.pathname !== '/pair' || url.search) return null;
   if (!url.hash.startsWith('#token=') || url.hash.length < '#token='.length + 4) return null;
   return { url: url.toString(), expiresAt: parsed.expiresAt };
@@ -108,7 +188,15 @@ async function refreshProxy() {
 
 let pairing = false;
 
-function runPairing(address) {
+function configuredHosts() {
+  return {
+    bindAddress: process.env.T3_ADDRESS || '',
+    baseHost: process.env.T3_BASE_HOST || DEFAULT_BASE_HOST,
+  };
+}
+
+function runPairing(host) {
+  const baseUrl = advertisedOrigin(host);
   return new Promise((resolve) => {
     const child = spawn(
       't3',
@@ -119,7 +207,7 @@ function runPairing(address) {
         '--base-dir',
         '/data',
         '--base-url',
-        `http://${address}:3773`,
+        baseUrl,
         '--json',
         '--ttl',
         '15m',
@@ -150,7 +238,7 @@ function runPairing(address) {
         resolve(null);
         return;
       }
-      resolve(pairingFromJson(stdout, address));
+      resolve(pairingFromJson(stdout, host));
     });
   });
 }
@@ -183,13 +271,19 @@ function main() {
       return;
     }
     if ((path === '/' || path === '/index.html') && req.method === 'GET') {
-      send(res, 200, html, 'text/html; charset=utf-8');
+      const hosts = configuredHosts();
+      send(res, 200, renderPage(html, hosts), 'text/html; charset=utf-8');
       return;
     }
     if (path === '/api/pair' && req.method === 'POST') {
-      const address = process.env.T3_ADDRESS || '';
-      if (ipv4Problem(address)) {
+      const { bindAddress, baseHost } = configuredHosts();
+      if (ipv4Problem(bindAddress)) {
         send(res, 500, { error: 'T3_ADDRESS is not a specific IPv4 address.' }, 'application/json; charset=utf-8');
+        return;
+      }
+      const hostProblem = baseHostProblem(baseHost);
+      if (hostProblem) {
+        send(res, 500, { error: 'T3_BASE_HOST must be a DNS hostname or an IPv6 address.' }, 'application/json; charset=utf-8');
         return;
       }
       if (pairing) {
@@ -198,7 +292,7 @@ function main() {
       }
       pairing = true;
       try {
-        const issued = await runPairing(address);
+        const issued = await runPairing(baseHost);
         if (!issued) {
           send(res, 502, { error: 'Could not create a pairing link. The server may still be starting.' }, 'application/json; charset=utf-8');
           return;

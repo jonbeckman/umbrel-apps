@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "lint": "node scripts/lint-store.mjs"
+    "lint": "node scripts/lint-store.mjs",
+    "test": "node --test jonbeckman-t3code/server/info.test.mjs"
   }
 }

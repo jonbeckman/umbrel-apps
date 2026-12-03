@@ -1,9 +1,17 @@
 # T3_ADDRESS is the host address Docker publishes for the T3 server.
-# The default is this Umbrel's Tailscale address. Export a different value
-# before the app starts to move the published port. The setup page uses the
-# same value as the pairing link's host. Compose also defaults this address
-# when this file was not sourced.
+# The default is this Umbrel's Tailscale IPv4. It is not the pairing
+# link's host. Export a different IPv4 before the app starts to move the
+# published port. A hostname, a wildcard, or 0.0.0.0 is rejected so the
+# port cannot move onto the LAN. Compose also defaults this address when
+# this file was not sourced.
 export T3_ADDRESS="${T3_ADDRESS:-100.114.244.65}"
+
+# T3_BASE_HOST is the host in on-demand pairing links. The default is this
+# Umbrel's MagicDNS name. T3 Code treats a *.ts.net name as a tailnet host
+# and rejects plain http to 100.114.244.65. Export a DNS hostname or an
+# IPv6 address before the app starts to change the link. This does not
+# change which address Docker publishes.
+export T3_BASE_HOST="${T3_BASE_HOST:-umbrel.skate-pence.ts.net}"
 
 # OpenCode's Splash base URL. The default is mayflower's local model API
 # on the tailnet. Export a different value before the app starts to point
