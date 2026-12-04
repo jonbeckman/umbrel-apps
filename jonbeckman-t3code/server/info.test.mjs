@@ -196,6 +196,15 @@ test('compose: info reaches the server privately and nothing new is published', 
   assert.match(dockerfile, /\/opt\/jonbeckman-t3code\/proxy\.mjs/);
 });
 
+test('every file the Dockerfile copies is allowed through .dockerignore', () => {
+  const dockerfile = readFileSync(path.join(appDir, 'server', 'Dockerfile'), 'utf8');
+  const ignore = readFileSync(path.join(appDir, 'server', '.dockerignore'), 'utf8').split('\n');
+  const copied = [...dockerfile.matchAll(/^COPY (?!--from)(.+) \/(?:opt\/jonbeckman-t3code\/|usr\/local\/bin\/[^ ]+)$/gm)]
+    .flatMap((match) => match[1].split(' '));
+  assert.ok(copied.includes('proxy.mjs') && copied.includes('entrypoint.sh'));
+  for (const file of copied) assert.ok(ignore.includes(`!${file}`), `${file} is missing from .dockerignore`);
+});
+
 test('sameOriginPost refuses a cross-site Origin and allows none or a matching one', () => {
   assert.equal(sameOriginPost({ host: 'umbrel.local:3506' }), true);
   assert.equal(sameOriginPost({ host: 'umbrel.local:3506', origin: 'http://umbrel.local:3506' }), true);
