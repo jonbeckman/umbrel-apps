@@ -4,6 +4,6 @@
   "type": "module",
   "scripts": {
     "lint": "node scripts/lint-store.mjs",
-    "test": "node --test jonbeckman-t3code/server/info.test.mjs"
+    "test": "node --test jonbeckman-t3code/server/info.test.mjs jonbeckman-t3code/server/settings.test.mjs"
   }
 }

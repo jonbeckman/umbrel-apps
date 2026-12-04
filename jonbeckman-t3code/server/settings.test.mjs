@@ -184,7 +184,7 @@ test('the entrypoint seeds settings before t3 serve and the image copies the scr
   assert.match(entry, /warning: T3 settings were not seeded; t3 serve will continue/);
 
   const dockerfile = readFileSync(path.join(here, 'Dockerfile'), 'utf8');
-  assert.match(dockerfile, /COPY serve\.mjs info\.mjs opencode-config\.mjs settings\.mjs info\.html page\.js/);
+  assert.match(dockerfile, /COPY serve\.mjs info\.mjs proxy\.mjs opencode-config\.mjs settings\.mjs info\.html page\.js/);
   const ignore = readFileSync(path.join(here, '.dockerignore'), 'utf8');
   assert.match(ignore, /^!settings\.mjs$/m);
 });
