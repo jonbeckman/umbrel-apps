@@ -5,6 +5,9 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+// CI runs info.test.mjs and settings.test.mjs by name. Importing the proxy
+// tests here keeps them in that run.
+import './proxy.test.mjs';
 import { planApp } from '../../scripts/bump-for-image-updates.mjs';
 import {
   DEFAULT_BASE_HOST,
@@ -13,6 +16,8 @@ import {
   ipv4Problem,
   pairingFromJson,
   renderPage,
+  routeReserved,
+  sameOriginPost,
 } from './info.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -133,42 +138,93 @@ test('success logs the expiry only', () => {
   assert.match(src, /'--base-url',\s*\n\s*baseUrl/);
 });
 
-test('compose binds 3773 to T3_ADDRESS and advertises T3_BASE_HOST on the 0.1.4 tag', () => {
+test('compose binds 3773 to T3_ADDRESS, advertises T3_BASE_HOST, and the pin flow still bumps', () => {
   const compose = readFileSync(path.join(appDir, 'docker-compose.yml'), 'utf8');
   const manifest = readFileSync(path.join(appDir, 'umbrel-app.yml'), 'utf8');
   const exportsSh = readFileSync(path.join(appDir, 'exports.sh'), 'utf8');
   const readme = readFileSync(path.join(root, 'README.md'), 'utf8');
-  assert.match(manifest, /^version:\s*"0\.1\.4"/m);
+  const version = manifest.match(/^version:\s*"(\d+\.\d+\.\d+)"/m)[1];
+  const [major, minor, patch] = version.split('.').map(Number);
+  const nextVersion = `${major}.${minor}.${patch + 1}`;
   assert.match(exportsSh, /export T3_ADDRESS="\$\{T3_ADDRESS:-100\.114\.244\.65\}"/);
   assert.match(exportsSh, /export T3_BASE_HOST="\$\{T3_BASE_HOST:-umbrel\.skate-pence\.ts\.net\}"/);
   assert.match(compose, /T3_BASE_HOST: \$\{T3_BASE_HOST:-umbrel\.skate-pence\.ts\.net\}/);
   assert.match(compose, /"\$\{T3_ADDRESS:-100\.114\.244\.65\}:3773:3773"/);
   assert.doesNotMatch(compose, /0\.0\.0\.0:3773/);
-  assert.equal(compose.match(/image: ghcr\.io\/jonbeckman\/t3code:0\.1\.4\s*$/gm)?.length, 2);
-  assert.doesNotMatch(compose, /t3code:0\.1\.3/);
-  assert.doesNotMatch(compose, /t3code:0\.1\.4@sha256:/);
-  assert.match(readme, /\| T3 Code \| `jonbeckman-t3code` \| 0\.1\.4 \|/);
+  assert.match(readme, new RegExp(`\\| T3 Code \\| \`jonbeckman-t3code\` \\| ${version.replaceAll('.', '\\.')} \\|`));
 
-  const version = '0.1.4';
+  // Master carries the digest. A PR carries the bare tag. Both must name this version twice.
   const ref = `ghcr.io/jonbeckman/t3code:${version}`;
-  const pin = new RegExp(`${ref.replaceAll('/', '\\/')}(?:@sha256:[a-f0-9]{64})?`, 'g');
+  const pin = new RegExp(`${ref.replaceAll('/', '\\/')}(?:@sha256:[a-f0-9]{64})?(?=\\s*$)`, 'gm');
   assert.equal(compose.match(pin)?.length, 2);
+  const bare = compose.replace(/(ghcr\.io\/jonbeckman\/t3code:\d+\.\d+\.\d+)@sha256:[a-f0-9]{64}/g, '$1');
 
   const digest = `sha256:${'a'.repeat(64)}`;
-  const pinned = compose.replaceAll(ref, `${ref}@${digest}`);
+  const pinned = bare.replaceAll(ref, `${ref}@${digest}`);
   const planned = planApp({
     appId: 'jonbeckman-t3code',
-    baseCompose: compose,
+    baseCompose: bare,
     baseVersion: version,
     headCompose: pinned,
     headManifest: manifest,
     readme,
   });
   assert.equal(planned.changed, true);
-  assert.equal(planned.version, '0.1.5');
+  assert.equal(planned.version, nextVersion);
   assert.equal(pinned.match(new RegExp(`${ref.replaceAll('/', '\\/')}@${digest}`, 'g'))?.length, 2);
-  assert.match(planned.compose, new RegExp(`ghcr\\.io/jonbeckman/t3code:0\\.1\\.5@${digest}`));
-  assert.match(planned.readme, /\| T3 Code \| `jonbeckman-t3code` \| 0\.1\.5 \|/);
+  assert.match(planned.compose, new RegExp(`ghcr\\.io/jonbeckman/t3code:${nextVersion.replaceAll('.', '\\.')}@${digest}`));
+  assert.match(planned.readme, new RegExp(`\\| T3 Code \\| \`jonbeckman-t3code\` \\| ${nextVersion.replaceAll('.', '\\.')} \\|`));
+});
+
+test('compose: info reaches the server privately and nothing new is published', () => {
+  const compose = readFileSync(path.join(appDir, 'docker-compose.yml'), 'utf8');
+  const manifest = readFileSync(path.join(appDir, 'umbrel-app.yml'), 'utf8');
+  const dockerfile = readFileSync(path.join(appDir, 'server', 'Dockerfile'), 'utf8');
+  const infoBlock = compose.slice(compose.indexOf('\n  info:'), compose.indexOf('\n  server:'));
+  const serverBlock = compose.slice(compose.indexOf('\n  server:'));
+  assert.match(infoBlock, /networks:\s*\n\s*- default\s*\n\s*- t3_private/);
+  assert.match(infoBlock, /_umbrel\/healthz/);
+  assert.doesNotMatch(infoBlock, /^\s+ports:/m);
+  assert.match(serverBlock, /networks:\s*\n\s*- t3_private/);
+  assert.doesNotMatch(serverBlock, /- default/);
+  assert.equal(compose.match(/^\s+ports:/gm)?.length, 1);
+  assert.match(compose, /APP_HOST: jonbeckman-t3code_info_1/);
+  assert.match(compose, /APP_PORT: "3506"/);
+  assert.match(compose, /PROXY_AUTH_ADD: "true"/);
+  assert.match(manifest, /^port: 3506$/m);
+  assert.match(dockerfile, /COPY serve\.mjs info\.mjs proxy\.mjs /);
+  assert.match(dockerfile, /\/opt\/jonbeckman-t3code\/proxy\.mjs/);
+});
+
+test('every file the Dockerfile copies is allowed through .dockerignore', () => {
+  const dockerfile = readFileSync(path.join(appDir, 'server', 'Dockerfile'), 'utf8');
+  const ignore = readFileSync(path.join(appDir, 'server', '.dockerignore'), 'utf8').split('\n');
+  const copied = [...dockerfile.matchAll(/^COPY (?!--from)(.+) \/(?:opt\/jonbeckman-t3code\/|usr\/local\/bin\/[^ ]+)$/gm)]
+    .flatMap((match) => match[1].split(' '));
+  assert.ok(copied.includes('proxy.mjs') && copied.includes('entrypoint.sh'));
+  for (const file of copied) assert.ok(ignore.includes(`!${file}`), `${file} is missing from .dockerignore`);
+});
+
+test('sameOriginPost refuses a cross-site Origin and allows none or a matching one', () => {
+  assert.equal(sameOriginPost({ host: 'umbrel.local:3506' }), true);
+  assert.equal(sameOriginPost({ host: 'umbrel.local:3506', origin: 'http://umbrel.local:3506' }), true);
+  assert.equal(sameOriginPost({ host: 'umbrel.local:3506', origin: 'http://evil.example' }), false);
+  assert.equal(sameOriginPost({ host: 'umbrel.local:3506', origin: 'null' }), false);
+  assert.equal(
+    sameOriginPost({ host: 'umbrel.local:3506', origin: 'http://evil.example', 'sec-fetch-site': 'same-origin' }),
+    true,
+  );
+});
+
+test('only the reserved routes are handled here', () => {
+  assert.equal(typeof routeReserved('GET', '/_umbrel/healthz'), 'function');
+  assert.equal(typeof routeReserved('GET', '/_umbrel/pair'), 'function');
+  assert.equal(typeof routeReserved('GET', '/_umbrel/page.js'), 'function');
+  assert.equal(typeof routeReserved('POST', '/_umbrel/api/pair'), 'function');
+  assert.equal(routeReserved('GET', '/_umbrel/api/pair'), null);
+  assert.equal(routeReserved('GET', '/_umbrel/other'), null);
+  assert.equal(routeReserved('GET', '/pair'), null);
+  assert.equal(routeReserved('POST', '/api/pair'), null);
 });
 
 test('the tile receives the pairing link and the process log does not', async () => {
@@ -203,19 +259,19 @@ test('the tile receives the pairing link and the process log does not', async ()
     for (let i = 0; i < 50 && health !== 200; i += 1) {
       await new Promise((resolve) => setTimeout(resolve, 20));
       try {
-        health = (await fetch(`http://127.0.0.1:${port}/healthz`)).status;
+        health = (await fetch(`http://127.0.0.1:${port}/_umbrel/healthz`)).status;
       } catch {
         health = 0;
       }
     }
     assert.equal(health, 200);
-    const page = await fetch(`http://127.0.0.1:${port}/`);
+    const page = await fetch(`http://127.0.0.1:${port}/_umbrel/pair`);
     const html = await page.text();
     assert.match(html, /http:\/\/umbrel\.skate-pence\.ts\.net:3773/);
     assert.match(html, /100\.114\.244\.65/);
     assert.doesNotMatch(html, new RegExp(token));
 
-    const res = await fetch(`http://127.0.0.1:${port}/api/pair`, { method: 'POST' });
+    const res = await fetch(`http://127.0.0.1:${port}/_umbrel/api/pair`, { method: 'POST' });
     const body = await res.json();
     assert.equal(res.status, 200);
     assert.equal(body.url, `http://umbrel.skate-pence.ts.net:3773/pair#token=${token}`);
@@ -246,13 +302,13 @@ test('a bad advertised host is refused without echoing it', async () => {
     for (let i = 0; i < 50 && health !== 200; i += 1) {
       await new Promise((resolve) => setTimeout(resolve, 20));
       try {
-        health = (await fetch(`http://127.0.0.1:${port}/healthz`)).status;
+        health = (await fetch(`http://127.0.0.1:${port}/_umbrel/healthz`)).status;
       } catch {
         health = 0;
       }
     }
     assert.equal(health, 200);
-    const res = await fetch(`http://127.0.0.1:${port}/api/pair`, { method: 'POST' });
+    const res = await fetch(`http://127.0.0.1:${port}/_umbrel/api/pair`, { method: 'POST' });
     const text = await res.text();
     assert.equal(res.status, 500);
     assert.match(text, /T3_BASE_HOST must be a DNS hostname or an IPv6 address/);

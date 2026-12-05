@@ -2,6 +2,7 @@
 !Dockerfile
 !entrypoint.sh
 !info.mjs
+!proxy.mjs
 !info.html
 !page.js
 !serve.mjs

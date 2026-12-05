@@ -1,6 +1,12 @@
-// Setup page behind the Umbrel login. T3's own UI is not this port.
+// The Umbrel tile. Runs behind Umbrel's login on port 3506.
 //
-// A button runs, with stdout captured:
+//   /_umbrel/pair, /_umbrel/page.js, /_umbrel/api/pair, /_umbrel/healthz
+//       This process: the pairing page and its link minting.
+//   everything else, including every WebSocket upgrade
+//       proxy.mjs forwards it to T3 Code's own server on the private
+//       Docker network. T3's sign-in still applies.
+//
+// The pairing button runs, with stdout captured:
 //   t3 auth pairing create --base-dir /data --base-url http://<T3_BASE_HOST>:3773 --json --ttl 15m --log-level error
 // v0.1.13 --help names `pairing create` and `--base-url` ("a ready /pair#token=... link").
 // --json is the machine-readable form of that command. The URL is returned
@@ -11,13 +17,15 @@
 // *.ts.net name or an IPv6 address in fd7a:115c:a1e0::/48. It does not
 // accept 100.64.0.0/10, so http://100.114.244.65:3773 fails later with
 // PeerLinkError. The link advertises the MagicDNS name. The port stays
-// bound to the IPv4.
+// bound to the IPv4. Desktop and mobile clients keep using that address;
+// only a browser at this tile uses the proxy.
 import { createServer } from 'node:http';
 import { spawn } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { lookup } from 'node:dns/promises';
 import { isIP } from 'node:net';
 import { pathToFileURL } from 'node:url';
+import { createProxy, isReservedPath, DEFAULT_UPSTREAM, RESERVED_PREFIX } from './proxy.mjs';
 
 const port = Number(process.argv[2] || process.env.PORT || 3506);
 if (!Number.isInteger(port) || port < 1 || port > 65535) {
@@ -254,28 +262,37 @@ function send(res, status, body, type) {
   res.end(payload);
 }
 
-function main() {
-  const server = createServer(async (req, res) => {
-    const path = (req.url || '/').split('?')[0];
-    const ip = clientIp(req);
-    if (!allowRequest(ip, { gateways, proxyIps })) {
-      send(res, 403, 'forbidden\n', 'text/plain; charset=utf-8');
-      return;
-    }
-    if (path === '/healthz') {
+// A browser POST from another site would carry Umbrel's login cookie too.
+// Refuse it when Origin names a different host than the request. A client
+// with no Origin (curl, tests, the tile's own fetch in older browsers) is
+// allowed, as T3 itself allows it.
+export function sameOriginPost(headers) {
+  const origin = headers.origin;
+  if (origin === undefined) return true;
+  if (headers['sec-fetch-site'] === 'same-origin') return true;
+  try {
+    return new URL(origin).host.toLowerCase() === String(headers.host || '').toLowerCase();
+  } catch {
+    return false;
+  }
+}
+
+function pairingRoutes() {
+  return {
+    async healthz(req, res) {
       send(res, 200, 'ok\n', 'text/plain; charset=utf-8');
-      return;
-    }
-    if (path === '/page.js' && req.method === 'GET') {
+    },
+    async pairPage(req, res) {
+      send(res, 200, renderPage(html, configuredHosts()), 'text/html; charset=utf-8');
+    },
+    async pageScript(req, res) {
       send(res, 200, script, 'text/javascript; charset=utf-8');
-      return;
-    }
-    if ((path === '/' || path === '/index.html') && req.method === 'GET') {
-      const hosts = configuredHosts();
-      send(res, 200, renderPage(html, hosts), 'text/html; charset=utf-8');
-      return;
-    }
-    if (path === '/api/pair' && req.method === 'POST') {
+    },
+    async mint(req, res) {
+      if (!sameOriginPost(req.headers)) {
+        send(res, 403, { error: 'Cross-site request refused.' }, 'application/json; charset=utf-8');
+        return;
+      }
       const { bindAddress, baseHost } = configuredHosts();
       if (ipv4Problem(bindAddress)) {
         send(res, 500, { error: 'T3_ADDRESS is not a specific IPv4 address.' }, 'application/json; charset=utf-8');
@@ -302,10 +319,52 @@ function main() {
       } finally {
         pairing = false;
       }
+    },
+  };
+}
+
+// Resolve a /_umbrel/ request to a handler. Every other /_umbrel/ path is a
+// 404 here and is never forwarded to T3.
+export function routeReserved(method, path) {
+  const routes = pairingRoutes();
+  if (method === 'GET' && path === `${RESERVED_PREFIX}/healthz`) return routes.healthz;
+  if (method === 'GET' && (path === `${RESERVED_PREFIX}/pair` || path === `${RESERVED_PREFIX}/pair/`)) return routes.pairPage;
+  if (method === 'GET' && path === `${RESERVED_PREFIX}/page.js`) return routes.pageScript;
+  if (method === 'POST' && path === `${RESERVED_PREFIX}/api/pair`) return routes.mint;
+  return null;
+}
+
+function main() {
+  const proxy = createProxy({
+    upstream: process.env.T3_UPSTREAM || DEFAULT_UPSTREAM,
+    injectLink: process.env.T3_TILE_PAIR_LINK !== '0',
+    allow: (socket) => {
+      const raw = socket.remoteAddress || '';
+      return allowRequest(raw.startsWith('::ffff:') ? raw.slice(7) : raw, { gateways, proxyIps });
+    },
+  });
+  const server = createServer(async (req, res) => {
+    const path = (req.url || '/').split('?')[0];
+    const ip = clientIp(req);
+    if (!allowRequest(ip, { gateways, proxyIps })) {
+      send(res, 403, 'forbidden\n', 'text/plain; charset=utf-8');
       return;
     }
-    send(res, 404, 'not found\n', 'text/plain; charset=utf-8');
+    if (isReservedPath(req.url)) {
+      const handler = routeReserved(req.method, path);
+      if (!handler) {
+        send(res, 404, 'not found\n', 'text/plain; charset=utf-8');
+        return;
+      }
+      await handler(req, res);
+      return;
+    }
+    proxy.handleRequest(req, res);
   });
+  // A long agent turn or an upload must not be cut by Node's defaults.
+  server.requestTimeout = 0;
+  server.timeout = 0;
+  server.on('upgrade', (req, socket, head) => proxy.handleUpgrade(req, socket, head));
 
   refreshProxy().finally(() => {
     setInterval(() => {

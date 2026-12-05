@@ -2,15 +2,39 @@
 
 Unofficial packaging of [T3 Code](https://github.com/pingdotgg/t3code) for this Umbrel. The archive is `t3-0.1.13-linux-x64.tar.gz` from [v0.1.13](https://github.com/pingdotgg/t3code/releases/tag/v0.1.13) (MIT source, T3 Tools, Inc.). This app is not affiliated with or endorsed by T3 Tools, Inc. The icon in this directory is original. It is not a T3 Code logo.
 
-The image is `ghcr.io/jonbeckman/t3code`, built from `server/Dockerfile`. Compose names the tag `0.1.4` with a `pinned-by-ci` comment and no digest, so the Images workflow on `master` can build that tag and pin it. The tag matches `version` in `umbrel-app.yml`. `scripts/pin-images.mjs` looks for `ghcr.io/jonbeckman/t3code:<version>` and fails when the tag is still an older one.
+The image is `ghcr.io/jonbeckman/t3code`, built from `server/Dockerfile`. Compose names the tag `0.1.6` with a `pinned-by-ci` comment and no digest, so the Images workflow on `master` can build that tag and pin it. The tag matches `version` in `umbrel-app.yml`. `scripts/pin-images.mjs` looks for `ghcr.io/jonbeckman/t3code:<version>` and fails when the tag is still an older one.
 
-The T3 web UI is port **3773**, published only as `100.114.244.65:3773:3773`. Pairing links advertise `http://umbrel.skate-pence.ts.net:3773`. The Umbrel tile is port **3506**, a setup page behind the Umbrel login. The tile is not proxied to T3. `app_proxy` in front of T3 interferes with pairing and WebSockets.
+The T3 web UI is port **3773**, published only as `100.114.244.65:3773:3773`. Pairing links advertise `http://umbrel.skate-pence.ts.net:3773`. The Umbrel tile is port **3506**, behind the Umbrel login. It serves T3's web UI too: the `info` container reverse-proxies it to `server`. See [Tile proxy](#tile-proxy).
+
+## Tile proxy
+
+The tile (`app_proxy`, port 3506) points at the `info` container, which runs `server/info.mjs` and `server/proxy.mjs` (plain Node, no dependencies). Umbrel's login runs first. Then:
+
+| Tile path | Handled by |
+| --- | --- |
+| `/_umbrel/pair` | pairing page (this container) |
+| `/_umbrel/api/pair` (POST) | mints a pairing link |
+| `/_umbrel/page.js`, `/_umbrel/healthz` | page script, container health check |
+| any other `/_umbrel/...` | 404 here, never forwarded |
+| everything else | proxied to `jonbeckman-t3code_server_1:3773` |
+
+The proxy forwards by header and not by a path list. Any request with `Upgrade: websocket` becomes a raw TCP pipe to T3, so `/ws` (the app's RPC socket, which takes `?orchestrationProtocol=2`), and any other upgrade route work, and so does ordinary HTTP such as the SPA, `/api/auth/*`, and `/api/...`. `info` joins `umbrel_main_network` (so the Umbrel gateway reaches it) and `t3_private` (so it reaches the server). The server is not on the Umbrel network, so another app cannot open it. The upstream name is the container name because the service alias `server` is not unique on `umbrel_main_network`. `T3_UPSTREAM` (`host:port`) overrides it.
+
+Auth is unchanged. T3 still requires its `t3_session_*` cookie or a bearer token for its API and for `/ws`, and the only way to get one is a one-time pairing token. There is no no-auth mode. The proxy adds nothing that grants access, and `allowRequest` (loopback, bridge gateway, this app's proxy IP) still gates every HTTP request and every upgrade.
+
+Origin: `Host` and `Origin` are forwarded as the browser sent them. T3's `isBrowserOriginAllowed` accepts a cookie-authenticated request that carries an `Origin` only when `Sec-Fetch-Site` is `same-origin`, or the Origin's host equals `Host` or `X-Forwarded-Host`. Umbrel's gateway keeps the browser's `Host` and sets `X-Forwarded-Host` to it, so a browser on `umbrel.local:3506`, the LAN IP, or the MagicDNS name passes. A page from another site is refused by T3, and the proxy has no rewrite that would loosen that. The proxy also adds `X-Forwarded-Proto`, `-Host`, and `-For` only when the gateway did not.
+
+Pairing from the tile: `/_umbrel/pair` mints a link exactly as before (`http://$T3_BASE_HOST:3773/pair#token=...` for devices on the tailnet) and also shows "Sign this browser in through the tile", the same one-time token at `/pair#token=...` on the tile origin. A browser with no `t3_session_*` cookie that loads a T3 HTML page also gets a small "Need a pairing link?" pill that links to `/_umbrel/pair`. Set `T3_TILE_PAIR_LINK=0` on `info` to turn the pill off. A paired browser gets T3 unchanged.
+
+A pairing link opened on the tile is plain `http`. T3 sets its session cookie without `Secure` for that origin, which is the same as on `:3773`. Both are tailnet or LAN only.
+
+Check it without Docker: unpack the release archive, then `node jonbeckman-t3code/server/smoke-t3.mjs /path/to/t3`. It starts `t3 serve` and the tile on loopback and exercises HTTP, the pairing route, cookie sign-in, and the `/ws` upgrade (accepted with the cookie and a same-host Origin, refused with a foreign Origin or without the cookie). `node --test jonbeckman-t3code/server/info.test.mjs jonbeckman-t3code/server/settings.test.mjs` runs (`info.test.mjs` imports `proxy.test.mjs`) the unit tests, which use a stand-in upstream.
 
 ## Pair
 
-The container name is `jonbeckman-t3code_server_1`. The setup page is `jonbeckman-t3code_info_1`.
+The container name is `jonbeckman-t3code_server_1`. The tile (pairing page and proxy) is `jonbeckman-t3code_info_1`.
 
-Open the tile, press **Create pairing link**, and open that URL from a browser or the T3 app on the same tailnet. The link looks like `http://umbrel.skate-pence.ts.net:3773/pair#token=...`. It expires in 15 minutes. Treat it like a password. Do not paste it into a log, a chat, or a screenshot.
+Open the tile's pairing page (`/_umbrel/pair`), press **Create pairing link**, and open that URL from a browser or the T3 app on the same tailnet. The link looks like `http://umbrel.skate-pence.ts.net:3773/pair#token=...`. It expires in 15 minutes. Treat it like a password. Do not paste it into a log, a chat, or a screenshot.
 
 The page runs this command inside the info container. Checked against the v0.1.13 binary: `t3 auth pairing --help` lists `create`, and `t3 auth pairing create --help` lists `--base-url` as the public base URL for a `/pair#token=...` link.
 
@@ -22,7 +46,7 @@ t3 auth pairing create --base-dir /data --base-url http://$T3_BASE_HOST:3773 --j
 
 v0.1.13 `t3 serve` also prints a startup token on its own stdout (`Token:`, `Pairing URL:`, `App link:`, and a QR code). `serve.mjs` drops those lines before they reach the container log and writes `suppressed pairing details` once. The startup token is not shown on the tile. Use the button.
 
-The page answers only loopback, the Docker bridge gateway, and this app's `app_proxy` container. On umbrelOS 2 the proxy sidecar is not started, and the host gateway is the bridge gateway. Another app's container on `umbrel_main_network` is refused.
+The tile (pairing page and proxy) answers only loopback, the Docker bridge gateway, and this app's `app_proxy` container. On umbrelOS 2 the proxy sidecar is not started, and the host gateway is the bridge gateway. Another app's container on `umbrel_main_network` is refused.
 
 ## Address
 
@@ -51,7 +75,7 @@ t3 serve --host 0.0.0.0 --port 3773 --base-dir /data
 
 `--host 0.0.0.0` is the listen address in the container network namespace. The Tailscale address is not an interface there. Docker's port publish is the host bind, and it is the Tailscale address only. v0.1.13's private-network connection gate (`closeNonPrivateNetworkConnections`) runs only when `privateNetworkOnly` is set. That flag is set when the host was left unset and `--lan` selected a private bind. This app passes an explicit host, so the gate is off. Reaching the server still requires the published Tailscale address.
 
-The server container is on the compose network `t3_private`, not on `umbrel_main_network`. Another app cannot open `jonbeckman-t3code_server_1:3773`. The info container stays on the Umbrel network so the tile proxy can reach port 3506. 3506 is not published on the host. 3773 is not on the Umbrel network.
+The server container is on the compose network `t3_private`, not on `umbrel_main_network`. Another app cannot open `jonbeckman-t3code_server_1:3773`. The info container is on the Umbrel network so the tile proxy can reach port 3506, and also on `t3_private` to reach the server. 3506 is not published on the host. 3773 is not on the Umbrel network.
 
 ## Providers
 

@@ -72,9 +72,10 @@ RUN curl -fsSL -o /tmp/t3.tar.gz \
  && t3 --version | grep -qx "t3 v${T3_VERSION}"
 
 COPY entrypoint.sh /usr/local/bin/jonbeckman-t3code-serve
-COPY serve.mjs info.mjs opencode-config.mjs settings.mjs info.html page.js /opt/jonbeckman-t3code/
+COPY serve.mjs info.mjs proxy.mjs opencode-config.mjs settings.mjs info.html page.js /opt/jonbeckman-t3code/
 RUN chmod 0755 /usr/local/bin/jonbeckman-t3code-serve \
  && chmod 0644 /opt/jonbeckman-t3code/serve.mjs /opt/jonbeckman-t3code/info.mjs \
+      /opt/jonbeckman-t3code/proxy.mjs \
       /opt/jonbeckman-t3code/opencode-config.mjs /opt/jonbeckman-t3code/settings.mjs \
       /opt/jonbeckman-t3code/info.html /opt/jonbeckman-t3code/page.js \
  && groupadd --gid 1000 t3 \
