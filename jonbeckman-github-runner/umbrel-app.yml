@@ -3,7 +3,7 @@ id: jonbeckman-github-runner
 name: GitHub Runner
 icon: https://raw.githubusercontent.com/jonbeckman/umbrel-apps/master/jonbeckman-github-runner/icon.svg
 category: developer
-version: "0.1.7"
+version: "0.1.8"
 tagline: Self-hosted Actions runners for Jonathan's private repositories
 description: >-
   Runs GitHub Actions jobs for the private repositories you list, on this
@@ -82,7 +82,7 @@ description: >-
   JIT config. Before uninstalling, use "Remove runners from GitHub" and
   revoke the tokens.
 releaseNotes: >-
-  Image update: ghcr.io/jonbeckman/github-runner-image 0.1.6 (efc233435a19) -> 0.1.6 (770705399377); ghcr.io/jonbeckman/github-runner-manager 0.1.6 (863f030f3ac4) -> 0.1.6 (ea2bcfdc3ced).
+  Image update: ghcr.io/jonbeckman/github-runner-image 0.1.7 (770705399377) -> 0.1.7 (cca17377c0f2); ghcr.io/jonbeckman/github-runner-manager 0.1.7 (ea2bcfdc3ced) -> 0.1.7 (e6a5c99e56c1).
 developer: Jonathan Beckman
 website: https://github.com/jonbeckman/umbrel-apps
 dependencies: []
