@@ -13,6 +13,18 @@ export T3_ADDRESS="${T3_ADDRESS:-100.114.244.65}"
 # change which address Docker publishes.
 export T3_BASE_HOST="${T3_BASE_HOST:-umbrel.skate-pence.ts.net}"
 
+# T3_BASE_URL is the full origin in on-demand pairing links. The default
+# is Tailscale Serve in front of this Umbrel's T3 UI. Export an empty
+# value only by setting the container variable itself: this default, and
+# the same default in compose, fills an empty host value. info.mjs keeps
+# http://$T3_BASE_HOST:3773 when the value it actually receives is empty.
+export T3_BASE_URL="${T3_BASE_URL:-https://umbrel.skate-pence.ts.net:8443}"
+
+# mayflower's tailnet address. Compose writes it into the server
+# container's /etc/hosts so MagicDNS resolves without Tailscale in that
+# network namespace. Not a credential.
+export MAYFLOWER_TS_IP="${MAYFLOWER_TS_IP:-100.103.226.18}"
+
 # OpenCode's Splash base URL. The default is mayflower's local model API
 # on the tailnet. Export a different value before the app starts to point
 # a new install somewhere else. A config file that already exists is kept.

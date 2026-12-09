@@ -18,11 +18,14 @@ function fresh() {
   return mkdtempSync(path.join(tmpdir(), 't3-settings-'));
 }
 
+const openCodeEnabled = { opencode: { driver: 'opencode', enabled: true } };
+
 test('fillMissingSettings adds only absent keys', () => {
   assert.deepEqual(fillMissingSettings({}, projectsValue), {
     settings: {
       linkedEnvironmentsEnabled: true,
       addProjectBaseDirectory: projectsValue,
+      providerInstances: openCodeEnabled,
     },
     changed: true,
   });
@@ -34,6 +37,7 @@ test('fillMissingSettings adds only absent keys', () => {
         linkedEnvironmentsEnabled: false,
         theme: 'dark',
         addProjectBaseDirectory: projectsValue,
+        providerInstances: openCodeEnabled,
       },
       changed: true,
     },
@@ -46,6 +50,7 @@ test('fillMissingSettings adds only absent keys', () => {
         addProjectBaseDirectory: '/custom',
         extra: { n: 1 },
         linkedEnvironmentsEnabled: true,
+        providerInstances: openCodeEnabled,
       },
       changed: true,
     },
@@ -55,9 +60,39 @@ test('fillMissingSettings adds only absent keys', () => {
     linkedEnvironmentsEnabled: false,
     addProjectBaseDirectory: '',
     other: null,
+    providerInstances: { opencode: { driver: 'opencode', enabled: false }, codex: { driver: 'codex', enabled: true } },
   };
   assert.deepEqual(fillMissingSettings(kept, projectsValue), { settings: kept, changed: false });
   assert.equal(fillMissingSettings({ linkedEnvironmentsEnabled: null }, projectsValue).settings.linkedEnvironmentsEnabled, null);
+
+  const withOther = fillMissingSettings({
+    providerInstances: { codex: { driver: 'codex', enabled: false } },
+  }, projectsValue);
+  assert.equal(withOther.changed, true);
+  assert.deepEqual(withOther.settings.providerInstances, {
+    codex: { driver: 'codex', enabled: false },
+    opencode: { driver: 'opencode', enabled: true },
+  });
+
+  const missingEnabled = fillMissingSettings({
+    linkedEnvironmentsEnabled: true,
+    addProjectBaseDirectory: projectsValue,
+    providerInstances: { opencode: { driver: 'opencode', binaryPath: '/usr/local/bin/opencode' } },
+  }, projectsValue);
+  assert.equal(missingEnabled.changed, true);
+  assert.deepEqual(missingEnabled.settings.providerInstances.opencode, {
+    driver: 'opencode',
+    binaryPath: '/usr/local/bin/opencode',
+    enabled: true,
+  });
+
+  const notAnObject = fillMissingSettings({
+    linkedEnvironmentsEnabled: true,
+    addProjectBaseDirectory: projectsValue,
+    providerInstances: ['opencode'],
+  }, projectsValue);
+  assert.equal(notAnObject.changed, false);
+  assert.deepEqual(notAnObject.settings.providerInstances, ['opencode']);
   assert.equal(fillMissingSettings([], projectsValue), null);
   assert.equal(fillMissingSettings(null, projectsValue), null);
   assert.equal(fillMissingSettings('nope', projectsValue), null);
@@ -76,6 +111,7 @@ test('a missing settings file is created at 0600 under a 0700 directory', async 
     `${JSON.stringify({
       linkedEnvironmentsEnabled: true,
       addProjectBaseDirectory: paths.projectsDir,
+      providerInstances: openCodeEnabled,
     }, null, 2)}\n`,
   );
 
@@ -108,6 +144,7 @@ test('an existing file keeps explicit values and gains only absent keys', async 
     linkedEnvironmentsEnabled: false,
     nested: { ok: true },
     addProjectBaseDirectory: paths.projectsDir,
+    providerInstances: openCodeEnabled,
   });
 
   chmodSync(paths.settingsFile, 0o640);
@@ -122,7 +159,10 @@ test('a custom directory and an empty directory are not replaced', async () => {
   const base = fresh();
   const paths = settingsPaths(base);
   mkdirSync(paths.userdataDir, { recursive: true });
-  writeFileSync(paths.settingsFile, '{"addProjectBaseDirectory":"/custom","linkedEnvironmentsEnabled":false}\n');
+  writeFileSync(
+    paths.settingsFile,
+    '{"addProjectBaseDirectory":"/custom","linkedEnvironmentsEnabled":false,"providerInstances":{"opencode":{"driver":"opencode","enabled":false}}}\n',
+  );
   chmodSync(paths.settingsFile, 0o600);
   const before = readFileSync(paths.settingsFile);
 
@@ -141,6 +181,7 @@ test('a custom directory and an empty directory are not replaced', async () => {
   assert.deepEqual(JSON.parse(readFileSync(emptyPaths.settingsFile, 'utf8')), {
     addProjectBaseDirectory: '',
     linkedEnvironmentsEnabled: true,
+    providerInstances: openCodeEnabled,
   });
   assert.equal(mode(emptyPaths.settingsFile), 0o600);
 });
