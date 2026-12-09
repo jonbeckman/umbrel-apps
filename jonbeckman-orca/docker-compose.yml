@@ -10,7 +10,7 @@ services:
 
   info:
     # pinned-by-ci: the image workflow on master replaces this tag with a digest.
-    image: ghcr.io/jonbeckman/orca:0.1.5@sha256:b2076e0b3ab6cd6e853ed139c9d4461d5abf1ab164a58f01b9523d0d08dc75d0
+    image: ghcr.io/jonbeckman/orca:0.1.6@sha256:beb1c089e126c1ff41aec7a6015e2df8a18272fb9fa1852d4dcdbedee773dc66
     container_name: jonbeckman-orca_info_1
     restart: unless-stopped
     init: true
@@ -39,7 +39,7 @@ services:
   # is not the hand-made container orca-server.
   server:
     # pinned-by-ci: the image workflow on master replaces this tag with a digest.
-    image: ghcr.io/jonbeckman/orca:0.1.5@sha256:b2076e0b3ab6cd6e853ed139c9d4461d5abf1ab164a58f01b9523d0d08dc75d0
+    image: ghcr.io/jonbeckman/orca:0.1.6@sha256:beb1c089e126c1ff41aec7a6015e2df8a18272fb9fa1852d4dcdbedee773dc66
     container_name: jonbeckman-orca_server_1
     restart: unless-stopped
     init: true

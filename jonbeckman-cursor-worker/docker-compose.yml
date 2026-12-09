@@ -10,7 +10,7 @@ services:
   # The personal API key is read from the state file, not from this file.
   worker:
     # pinned-by-ci: the image workflow on master replaces this tag with a digest.
-    image: ghcr.io/jonbeckman/cursor-worker:0.1.6@sha256:630ae827157998bf4ac43dddf76bd91e00a30beb476af6f7a823d21c69b873da
+    image: ghcr.io/jonbeckman/cursor-worker:0.1.7@sha256:510261e3fe273f9a521fe57ee5479168b6d5820a93983077a5cfca1b82d95ade
     restart: unless-stopped
     init: true
     user: "1001:1001"

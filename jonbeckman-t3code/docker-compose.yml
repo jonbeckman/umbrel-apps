@@ -12,7 +12,7 @@ services:
 
   info:
     # pinned-by-ci: the image workflow on master replaces this tag with a digest.
-    image: ghcr.io/jonbeckman/t3code:0.1.8
+    image: ghcr.io/jonbeckman/t3code:0.1.9@sha256:ea27d781cecb18f15cd1e2ed80414fcda8430e1b0db4a5d2b9053797446611c8
     container_name: jonbeckman-t3code_info_1
     restart: unless-stopped
     init: true
@@ -67,7 +67,7 @@ services:
   # service proxies to it over t3_private.
   server:
     # pinned-by-ci: the image workflow on master replaces this tag with a digest.
-    image: ghcr.io/jonbeckman/t3code:0.1.8
+    image: ghcr.io/jonbeckman/t3code:0.1.9@sha256:ea27d781cecb18f15cd1e2ed80414fcda8430e1b0db4a5d2b9053797446611c8
     container_name: jonbeckman-t3code_server_1
     restart: unless-stopped
     init: true
