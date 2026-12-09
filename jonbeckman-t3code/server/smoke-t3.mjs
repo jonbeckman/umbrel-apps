@@ -3,7 +3,7 @@
 //   node jonbeckman-t3code/server/smoke-t3.mjs /path/to/t3
 //
 // The binary is the linux-x64 t3 from the release archive that the
-// Dockerfile unpacks (t3-0.1.13-linux-x64.tar.gz). The script starts
+// Dockerfile unpacks (t3-0.1.15-linux-x64.tar.gz). The script starts
 // `t3 serve` and info.mjs on loopback, with a temporary base dir, then
 // checks through the tile port:
 //   - / and /pair answer with T3's HTML, and an unpaired browser gets the pairing pill
