@@ -1,8 +1,8 @@
 # T3 Code
 
-Unofficial packaging of [T3 Code](https://github.com/pingdotgg/t3code) for this Umbrel. The archive is `t3-0.1.13-linux-x64.tar.gz` from [v0.1.13](https://github.com/pingdotgg/t3code/releases/tag/v0.1.13) (MIT source, T3 Tools, Inc.). This app is not affiliated with or endorsed by T3 Tools, Inc. The icon in this directory is original. It is not a T3 Code logo.
+Unofficial packaging of [T3 Code](https://github.com/pingdotgg/t3code) for this Umbrel. The archive is `t3-0.1.15-linux-x64.tar.gz` from [v0.1.15](https://github.com/pingdotgg/t3code/releases/tag/v0.1.15) (MIT source, T3 Tools, Inc.). This app is not affiliated with or endorsed by T3 Tools, Inc. The icon in this directory is original. It is not a T3 Code logo.
 
-The image is `ghcr.io/jonbeckman/t3code`, built from `server/Dockerfile`. Compose names the tag `0.1.6` with a `pinned-by-ci` comment and no digest, so the Images workflow on `master` can build that tag and pin it. The tag matches `version` in `umbrel-app.yml`. `scripts/pin-images.mjs` looks for `ghcr.io/jonbeckman/t3code:<version>` and fails when the tag is still an older one.
+The image is `ghcr.io/jonbeckman/t3code`, built from `server/Dockerfile`. Compose names the tag `0.1.8`, the same as `version` in `umbrel-app.yml`. `scripts/pin-images.mjs` looks for `ghcr.io/jonbeckman/t3code:<version>` and fails when the tag is still an older one.
 
 The T3 web UI is port **3773**, published only as `100.114.244.65:3773:3773`. Pairing links advertise `http://umbrel.skate-pence.ts.net:3773`. The Umbrel tile is port **3506**, behind the Umbrel login. It serves T3's web UI too: the `info` container reverse-proxies it to `server`. See [Tile proxy](#tile-proxy).
 
@@ -20,7 +20,7 @@ The tile (`app_proxy`, port 3506) points at the `info` container, which runs `se
 
 The proxy forwards by header and not by a path list. Any request with `Upgrade: websocket` becomes a raw TCP pipe to T3, so `/ws` (the app's RPC socket, which takes `?orchestrationProtocol=2`), and any other upgrade route work, and so does ordinary HTTP such as the SPA, `/api/auth/*`, and `/api/...`. `info` joins `umbrel_main_network` (so the Umbrel gateway reaches it) and `t3_private` (so it reaches the server). The server is not on the Umbrel network, so another app cannot open it. The upstream name is the container name because the service alias `server` is not unique on `umbrel_main_network`. `T3_UPSTREAM` (`host:port`) overrides it.
 
-Auth is unchanged. T3 still requires its `t3_session_*` cookie or a bearer token for its API and for `/ws`, and the only way to get one is a one-time pairing token. There is no no-auth mode. The proxy adds nothing that grants access, and `allowRequest` (loopback, bridge gateway, this app's proxy IP) still gates every HTTP request and every upgrade.
+Auth is unchanged. T3 still requires its `t3_session_*` cookie or a bearer token for its API and for `/ws`, and the only way to get one is a one-time pairing token. There is no no-auth mode. The proxy adds nothing that grants access, and `allowRequest` (loopback, the default-route gateway, the first host of each connected non-loopback network, and this app's proxy IP) still gates every HTTP request and every upgrade.
 
 Origin: `Host` and `Origin` are forwarded as the browser sent them. T3's `isBrowserOriginAllowed` accepts a cookie-authenticated request that carries an `Origin` only when `Sec-Fetch-Site` is `same-origin`, or the Origin's host equals `Host` or `X-Forwarded-Host`. Umbrel's gateway keeps the browser's `Host` and sets `X-Forwarded-Host` to it, so a browser on `umbrel.local:3506`, the LAN IP, or the MagicDNS name passes. A page from another site is refused by T3, and the proxy has no rewrite that would loosen that. The proxy also adds `X-Forwarded-Proto`, `-Host`, and `-For` only when the gateway did not.
 
@@ -36,7 +36,7 @@ The container name is `jonbeckman-t3code_server_1`. The tile (pairing page and p
 
 Open the tile's pairing page (`/_umbrel/pair`), press **Create pairing link**, and open that URL from a browser or the T3 app on the same tailnet. The link looks like `http://umbrel.skate-pence.ts.net:3773/pair#token=...`. It expires in 15 minutes. Treat it like a password. Do not paste it into a log, a chat, or a screenshot.
 
-The page runs this command inside the info container. Checked against the v0.1.13 binary: `t3 auth pairing --help` lists `create`, and `t3 auth pairing create --help` lists `--base-url` as the public base URL for a `/pair#token=...` link.
+The page runs this command inside the info container. Checked against the v0.1.15 binary: `t3 auth pairing --help` lists `create`, and `t3 auth pairing create --help` lists `--base-url` as the public base URL for a `/pair#token=...` link.
 
 ```
 t3 auth pairing create --base-dir /data --base-url http://$T3_BASE_HOST:3773 --json --ttl 15m --log-level error
@@ -44,15 +44,15 @@ t3 auth pairing create --base-dir /data --base-url http://$T3_BASE_HOST:3773 --j
 
 `--json` is how that command prints a `pairUrl` field instead of a sentence. The info process captures stdout and stderr. It returns `pairUrl` on the HTTP response. It does not write the URL, the token, or the CLI output to its own logs. A failure log is the exit code and the stderr byte count.
 
-v0.1.13 `t3 serve` also prints a startup token on its own stdout (`Token:`, `Pairing URL:`, `App link:`, and a QR code). `serve.mjs` drops those lines before they reach the container log and writes `suppressed pairing details` once. The startup token is not shown on the tile. Use the button.
+v0.1.15 `t3 serve` also prints a startup token on its own stdout (`Token:`, `Pairing URL:`, `App link:`, and a QR code). It also prints `Connection string:` with the listen URL and no token. `serve.mjs` drops the token lines before they reach the container log and writes `suppressed pairing details` once. The connection string is kept. The startup token is not shown on the tile. Use the button.
 
-The tile (pairing page and proxy) answers only loopback, the Docker bridge gateway, and this app's `app_proxy` container. On umbrelOS 2 the proxy sidecar is not started, and the host gateway is the bridge gateway. Another app's container on `umbrel_main_network` is refused.
+The tile (pairing page and proxy) answers only loopback, this app's `app_proxy` container, the default-route gateway, and the first host of every directly connected non-loopback network. On umbrelOS 2 the proxy sidecar is not started. The Umbrel gateway connects from the `umbrel_main_network` bridge (often `10.21.0.1`). That address is allowed even when Docker's default route is `t3_private`. Compose sets `gw_priority: 1` on `default` so Docker Engine 28 and newer prefer the Umbrel network as the default route. Another app's container on `umbrel_main_network` is refused.
 
 ## Address
 
 `T3_ADDRESS` is only the host address Docker publishes. The default is `100.114.244.65`. It has to be an IPv4 address. `server/entrypoint.sh` rejects a hostname, a wildcard, and anything that is not IPv4, so port 3773 cannot move to `0.0.0.0` or the LAN.
 
-`T3_BASE_HOST` is the host in the pairing link. The default is `umbrel.skate-pence.ts.net`. v0.1.13 `isTailnetHost` (`packages/shared/src/hostClassification.ts`) returns true for a name ending in `.ts.net`, and for an IPv6 address in `fd7a:115c:a1e0::/48`. The comment there says shared `100.64.0.0/10` addresses alone do not identify Tailscale. `peerOrigin` in `apps/server/src/peer/PeerLinks.ts` then fails with `PeerLinkError` for plain http that is neither loopback nor a tailnet host. A link of `http://100.114.244.65:3773/...` is that case. The MagicDNS name is what the link advertises. Packets still arrive on the IPv4 publish.
+`T3_BASE_HOST` is the host in the pairing link. The default is `umbrel.skate-pence.ts.net`. v0.1.15 `isTailnetHost` (`packages/shared/src/hostClassification.ts`) returns true for a name ending in `.ts.net`, and for an IPv6 address in `fd7a:115c:a1e0::/48`. The comment there says shared `100.64.0.0/10` addresses alone do not identify Tailscale. `peerOrigin` in `apps/server/src/peer/PeerLinks.ts` then fails with `PeerLinkError` for plain http that is neither loopback nor a tailnet host. A link of `http://100.114.244.65:3773/...` is that case. The MagicDNS name is what the link advertises. Packets still arrive on the IPv4 publish.
 
 The info page checks `T3_BASE_HOST` before it runs `t3`. A DNS hostname or an IPv6 address is accepted. An IPv4 address, a URL (`http://...`, a slash, a query), and whitespace or control characters are rejected. The page shows `http://<T3_BASE_HOST>:3773` and the bind address. It does not write the pairing URL or the token to its logs. A failure log is the exit code and the stderr byte count.
 
@@ -73,7 +73,7 @@ Inside the container the process is:
 t3 serve --host 0.0.0.0 --port 3773 --base-dir /data
 ```
 
-`--host 0.0.0.0` is the listen address in the container network namespace. The Tailscale address is not an interface there. Docker's port publish is the host bind, and it is the Tailscale address only. v0.1.13's private-network connection gate (`closeNonPrivateNetworkConnections`) runs only when `privateNetworkOnly` is set. That flag is set when the host was left unset and `--lan` selected a private bind. This app passes an explicit host, so the gate is off. Reaching the server still requires the published Tailscale address.
+`--host 0.0.0.0` is the listen address in the container network namespace. The Tailscale address is not an interface there. Docker's port publish is the host bind, and it is the Tailscale address only. v0.1.15 sets `privateNetworkOnly` only when no host was given (`apps/server/src/cli/config.ts`). This app passes an explicit host, so that gate is off. Reaching the server still requires the published Tailscale address.
 
 The server container is on the compose network `t3_private`, not on `umbrel_main_network`. Another app cannot open `jonbeckman-t3code_server_1:3773`. The info container is on the Umbrel network so the tile proxy can reach port 3506, and also on `t3_private` to reach the server. 3506 is not published on the host. 3773 is not on the Umbrel network.
 
@@ -109,24 +109,24 @@ Compose mounts:
 
 `hooks/pre-start` creates those directories and chowns them to uid 1000 before compose starts. `t3-home` is mode 0700. The server runs as uid 1000. There is no privileged mode, no Docker socket, and no `/home/umbrel` mount.
 
-The archive is unpacked at `/usr/lib/jonbeckman-t3code`. The binary's `RUNPATH` is `$ORIGIN/lib` (`libatomic.so.1` ships in the archive). `client/` next to the binary is the web UI. `/usr/local/bin/t3` is a symlink to that binary. The checksum is `64e0f8446d3f618b157d4e5a0a6808ab3c8bf1a1b3e44eab3100e554be05e5d7`.
+The archive is unpacked at `/usr/lib/jonbeckman-t3code`. The binary's `RUNPATH` is `$ORIGIN/lib` (`libatomic.so.1` ships in the archive). `client/` next to the binary is the web UI. `/usr/local/bin/t3` is a symlink to that binary. The checksum is `ea80913cdfb6c823614cac110dc86b32dc7a9fb3369cedacea029ef08414e7a4`.
 
 `T3CODE_SERVER_BROWSER_SANDBOX=0` so a headless browser tab does not fail when unprivileged user namespaces are unavailable. The server memory cap is `2g`, and `memswap_limit` is `2g`. A local `t3 serve` sat near 470 MB resident, and `t3 auth pairing create` peaked near 320 MB, so the info container is `768m` with the same swap cap. Restart is `unless-stopped`.
 
-The Images workflow on `master` builds `ghcr.io/jonbeckman/t3code` tagged with the version in `umbrel-app.yml`, then `scripts/pin-images.mjs` writes that digest onto every `ghcr.io/jonbeckman/t3code:<version>` ref. This compose file therefore names `0.1.4` with no digest. The same job runs `scripts/bump-for-image-updates.mjs --base HEAD`, which sees the new digest and bumps the app version again, retargeting the tag so the next pin still finds it. Until that commit, Umbrel would pull `ghcr.io/jonbeckman/t3code:0.1.4`, which does not exist until the push. Install after the pin commit.
+The Images workflow on `master` builds `ghcr.io/jonbeckman/t3code` tagged with the version in `umbrel-app.yml`, then `scripts/pin-images.mjs` writes that digest onto every `ghcr.io/jonbeckman/t3code:<version>` ref. If that pin changes the file, the same job runs `scripts/bump-for-image-updates.mjs --base HEAD` and bumps the app version again.
 
-## What was checked on the v0.1.13 binary
+## What was checked on the v0.1.15 binary
 
 On the archive itself, after the checksum matched:
 
-- `t3 --version` prints `t3 v0.1.13`.
+- `t3 --version` prints `t3 v0.1.15`.
 - `t3 serve --help` lists `--host`, `--port`, `--base-dir`, and `--lan`. The description says serve prints pairing details.
 - `t3 auth pairing create --help` lists `--base-url` and `--json`.
-- A local `t3 serve --host 127.0.0.1 --port <free> --base-dir <dir>` printed `Token:`, `Pairing URL:`, and `App link:` on stdout, then a QR code. The token was 12 characters. Those strings did not appear on any other stdout line. stderr was empty.
-- While that server was running, `t3 auth pairing create --base-dir <dir> --base-url http://127.0.0.1:<port> --json --log-level error` exited 0, wrote JSON with `pairUrl` and `expiresAt` to stdout, and wrote nothing to stderr. `pairUrl` was `http://127.0.0.1:<port>/pair#token=...`. `GET /pair` returned the web app.
+- A local `t3 serve --host 127.0.0.1 --port <free> --base-dir <dir>` printed `T3 Code server is ready.`, `Connection string:` (the listen URL, no token), `Token:`, `Pairing URL:`, `App link:`, and a QR code. stderr was empty.
+- While that server was running, `t3 auth pairing create --base-dir <dir> --base-url http://127.0.0.1:<port> --json --log-level error` exited 0 and wrote nothing to stderr. stdout JSON included `pairUrl` and `expiresAt`, and also `credential`, `id`, and `scopes`. `pairUrl` was `http://127.0.0.1:<port>/pair#token=...`. The tile reads `pairUrl` and `expiresAt` only.
 - `ldd` on `t3` needs `libstdc++.so.6`, `libgcc_s.so.1`, and libc from the system, and `libatomic.so.1` from `$ORIGIN/lib`.
-- The ELF `RUNPATH` is `$ORIGIN/lib`. A symlink at another path still printed `t3 v0.1.13`.
+- The ELF `RUNPATH` is `$ORIGIN/lib`. A symlink at another path still printed `t3 v0.1.15`.
 
 `@opencode/cli@2.4.3` was installed with npm on linux x64. `opencode --version` printed `opencode v2.4.3`. `ldd` on the platform binary shows libc only, and the glibc symbol versions stop at 2.17.
 
-The container image was not built in the environment that wrote this file. Docker was not installed there. The Dockerfile is the check CI runs.
+The image was built from this Dockerfile (`linux/amd64`). `smoke-t3.mjs` was run against the unpacked v0.1.15 `t3` binary.

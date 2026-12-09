@@ -18,6 +18,8 @@ import {
   renderPage,
   routeReserved,
   sameOriginPost,
+  allowRequest,
+  bridgeGatewayIps,
 } from './info.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -27,6 +29,34 @@ const expiresAt = '2026-12-03T20:00:00.000Z';
 function pairJson(pairUrl) {
   return JSON.stringify({ pairUrl, expiresAt });
 }
+
+test('connected-network gateways stay allowed when the default route is the private network', () => {
+  // eth0 is t3_private and owns the default route (172.18.0.1).
+  // eth1 is umbrel_main_network, 10.21.0.0/16, with no gateway column.
+  // eth2 is 10.21.1.128/25 so the first host is not "last octet = 1" of a /24.
+  // lo is ignored. Addresses are little-endian, as in /proc/net/route.
+  const routeText = [
+    'Iface\tDestination\tGateway \tFlags\tRefCnt\tUse\tMetric\tMask\t\tMTU\tWindow\tIRTT',
+    'eth0\t00000000\t010012AC\t0003\t0\t0\t0\t00000000\t0\t0\t0',
+    'eth0\t000012AC\t00000000\t0001\t0\t0\t0\t0000FFFF\t0\t0\t0',
+    'eth1\t0000150A\t00000000\t0001\t0\t0\t0\t0000FFFF\t0\t0\t0',
+    'eth2\t8001150A\t00000000\t0001\t0\t0\t0\t80FFFFFF\t0\t0\t0',
+    'lo\t0000007F\t00000000\t0001\t0\t0\t0\t000000FF\t0\t0\t0',
+  ].join('\n');
+  const gateways = bridgeGatewayIps(routeText);
+  const proxyIps = new Set();
+  assert.equal(allowRequest('10.21.0.1', { gateways, proxyIps }), true);
+  assert.equal(allowRequest('::ffff:10.21.0.1', { gateways, proxyIps }), true);
+  assert.equal(allowRequest('172.18.0.1', { gateways, proxyIps }), true);
+  assert.equal(allowRequest('10.21.1.129', { gateways, proxyIps }), true);
+  assert.equal(allowRequest('127.0.0.1', { gateways, proxyIps }), true);
+  assert.equal(allowRequest('::1', { gateways, proxyIps }), true);
+  assert.equal(allowRequest('10.21.0.50', { gateways, proxyIps }), false);
+  assert.equal(allowRequest('10.21.5.1', { gateways, proxyIps }), false);
+  assert.equal(allowRequest('10.21.1.1', { gateways, proxyIps }), false);
+  assert.equal(allowRequest('8.8.8.8', { gateways, proxyIps }), false);
+  assert.equal(allowRequest('203.0.113.10', { gateways, proxyIps }), false);
+});
 
 test('T3_ADDRESS stays a specific IPv4 and rejects wildcards', () => {
   assert.equal(ipv4Problem('100.114.244.65'), '');
@@ -182,7 +212,7 @@ test('compose: info reaches the server privately and nothing new is published', 
   const dockerfile = readFileSync(path.join(appDir, 'server', 'Dockerfile'), 'utf8');
   const infoBlock = compose.slice(compose.indexOf('\n  info:'), compose.indexOf('\n  server:'));
   const serverBlock = compose.slice(compose.indexOf('\n  server:'));
-  assert.match(infoBlock, /networks:\s*\n\s*- default\s*\n\s*- t3_private/);
+  assert.match(infoBlock, /networks:\n\s+default:\n\s+gw_priority: 1\n\s+t3_private: \{\}/);
   assert.match(infoBlock, /_umbrel\/healthz/);
   assert.doesNotMatch(infoBlock, /^\s+ports:/m);
   assert.match(serverBlock, /networks:\s*\n\s*- t3_private/);

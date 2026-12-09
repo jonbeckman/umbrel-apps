@@ -8,12 +8,12 @@
 //
 // The pairing button runs, with stdout captured:
 //   t3 auth pairing create --base-dir /data --base-url http://<T3_BASE_HOST>:3773 --json --ttl 15m --log-level error
-// v0.1.13 --help names `pairing create` and `--base-url` ("a ready /pair#token=... link").
+// v0.1.15 --help names `pairing create` and `--base-url` ("a ready /pair#token=... link").
 // --json is the machine-readable form of that command. The URL is returned
 // on this HTTP response and is not written to this process's logs.
 //
 // T3_ADDRESS is the Docker publish address (tailnet IPv4). T3_BASE_HOST is
-// the host inside the pairing link. v0.1.13 isTailnetHost accepts a
+// the host inside the pairing link. v0.1.15 isTailnetHost accepts a
 // *.ts.net name or an IPv6 address in fd7a:115c:a1e0::/48. It does not
 // accept 100.64.0.0/10, so http://100.114.244.65:3773 fails later with
 // PeerLinkError. The link advertises the MagicDNS name. The port stays
@@ -116,13 +116,41 @@ export function renderPage(template, { baseHost, bindAddress }) {
     .replaceAll('__T3_BIND__', escapeHtml(bindText));
 }
 
+function leHexToInt(hex) {
+  if (!/^[0-9a-fA-F]{8}$/.test(hex || '')) return null;
+  const bytes = Buffer.from(hex, 'hex');
+  return ((bytes[3] << 24) | (bytes[2] << 16) | (bytes[1] << 8) | bytes[0]) >>> 0;
+}
+
+function intToIpv4(value) {
+  return `${(value >>> 24) & 255}.${(value >>> 16) & 255}.${(value >>> 8) & 255}.${value & 255}`;
+}
+
+// Loopback, every default-route gateway, and the first host of each
+// directly connected non-loopback network. /proc/net/route is little-endian.
+// The first host is (destination & mask) + 1, so a /16 allows x.y.0.1 and
+// a narrower mask is not treated as a /24. umbrelOS 2 reaches the tile from
+// the Umbrel bridge gateway. With two networks, Docker may put the default
+// route on t3_private, and that gateway is then not 10.21.0.1.
 export function bridgeGatewayIps(routeText) {
   const ips = new Set(['127.0.0.1', '::1']);
   for (const line of String(routeText || '').trim().split('\n').slice(1)) {
-    const gw = line.trim().split(/\s+/)[2];
-    if (!gw || gw === '00000000' || gw.length !== 8) continue;
-    const bytes = Buffer.from(gw, 'hex');
-    ips.add(`${bytes[3]}.${bytes[2]}.${bytes[1]}.${bytes[0]}`);
+    const fields = line.trim().split(/\s+/);
+    const iface = fields[0];
+    const destination = fields[1];
+    const gateway = fields[2];
+    const mask = fields[7];
+    const gatewayIp = gateway && gateway !== '00000000' ? leHexToInt(gateway) : null;
+    if (gatewayIp !== null) ips.add(intToIpv4(gatewayIp));
+    if (!iface || iface === 'lo' || gateway !== '00000000') continue;
+    const network = leHexToInt(destination);
+    const maskValue = leHexToInt(mask);
+    if (network === null || maskValue === null || maskValue === 0) continue;
+    const base = (network & maskValue) >>> 0;
+    const firstHost = (base + 1) >>> 0;
+    if ((firstHost & maskValue) !== base) continue;
+    const ip = intToIpv4(firstHost);
+    if (ip !== '0.0.0.0') ips.add(ip);
   }
   return ips;
 }

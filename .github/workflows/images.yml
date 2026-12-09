@@ -115,6 +115,16 @@ jobs:
           push: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' }}
           tags: ghcr.io/jonbeckman/orca:${{ steps.ver.outputs.orca }}
 
+      - name: T3 Code already pinned
+        id: t3pin
+        run: |
+          version="$(node -e 'const fs=require("fs"); const t=fs.readFileSync("jonbeckman-t3code/umbrel-app.yml","utf8"); const m=t.match(/^version:\s*"([^"]+)"/m); if(!m) process.exit(1); process.stdout.write(m[1]);')"
+          if grep -q "ghcr.io/jonbeckman/t3code:${version}@sha256:" jonbeckman-t3code/docker-compose.yml; then
+            echo "needs_push=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "needs_push=true" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: T3 Code
         id: t3code
         uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
@@ -124,7 +134,9 @@ jobs:
           platforms: linux/amd64
           provenance: false
           sbom: false
-          push: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' }}
+          # Publish while the compose tag has no digest yet. A later master
+          # rebuild must not replace an image this pull request already pinned.
+          push: ${{ steps.t3pin.outputs.needs_push == 'true' && (github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/master')) }}
           tags: ghcr.io/jonbeckman/t3code:${{ steps.ver.outputs.t3code }}
 
       - name: Make packages public
@@ -142,13 +154,20 @@ jobs:
         if: github.event_name == 'push' && github.ref == 'refs/heads/master'
         run: |
           git checkout -B master
+          t3digest="${{ steps.t3code.outputs.digest }}"
+          t3version="$(node -e 'const fs=require("fs"); const t=fs.readFileSync("jonbeckman-t3code/umbrel-app.yml","utf8"); const m=t.match(/^version:\s*"([^"]+)"/m); if(!m) process.exit(1); process.stdout.write(m[1]);')"
+          existing="$(grep -o "ghcr.io/jonbeckman/t3code:${t3version}@sha256:[a-f0-9]\{64\}" jonbeckman-t3code/docker-compose.yml | head -1 | sed 's/.*@//')"
+          if [ -n "$existing" ]; then
+            echo "t3code ${t3version} is already pinned; keeping ${existing}"
+            t3digest="$existing"
+          fi
           node scripts/pin-images.mjs \
             "github-runner-manager=${{ steps.manager.outputs.digest }}" \
             "github-runner-image=${{ steps.runner.outputs.digest }}" \
             "grafana-alloy-setup=${{ steps.setup.outputs.digest }}" \
             "cursor-worker=${{ steps.cursor.outputs.digest }}" \
             "orca=${{ steps.orca.outputs.digest }}" \
-            "t3code=${{ steps.t3code.outputs.digest }}"
+            "t3code=${t3digest}"
           # A digest-only commit does not change umbrel-app.yml version, so
           # the Umbrel would not offer it. Bump from this commit (HEAD) once.
           node scripts/bump-for-image-updates.mjs --base HEAD

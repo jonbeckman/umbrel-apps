@@ -52,12 +52,12 @@ RUN npm install -g "@opencode/cli@${OPENCODE_VERSION}" \
  && opencode --version | grep -qx "opencode v${OPENCODE_VERSION}" \
  && command -v opencode
 
-# Checksum of t3-0.1.13-linux-x64.tar.gz from the v0.1.13 release.
+# Checksum of t3-0.1.15-linux-x64.tar.gz from the v0.1.15 release.
 # The archive root is t3-0.1.13-linux-x64/. strip-components leaves t3
 # next to client/, lib/, and node_modules/. The binary loads
 # libatomic from $ORIGIN/lib and serves the web UI from client/.
-ARG T3_VERSION=0.1.13
-ARG T3_SHA256=64e0f8446d3f618b157d4e5a0a6808ab3c8bf1a1b3e44eab3100e554be05e5d7
+ARG T3_VERSION=0.1.15
+ARG T3_SHA256=ea80913cdfb6c823614cac110dc86b32dc7a9fb3369cedacea029ef08414e7a4
 RUN curl -fsSL -o /tmp/t3.tar.gz \
       "https://github.com/pingdotgg/t3code/releases/download/v${T3_VERSION}/t3-${T3_VERSION}-linux-x64.tar.gz" \
  && echo "${T3_SHA256}  /tmp/t3.tar.gz" | sha256sum -c - \

@@ -1,6 +1,7 @@
 // Wraps `t3 serve` and drops pairing secrets before they reach stdout.
 //
-// v0.1.13 `t3 serve` prints, once it is listening:
+// v0.1.15 `t3 serve` prints, once it is listening:
+//   Connection string: http://<host>:<port>   (no token; this line is kept)
 //   Token: <one-time credential>
 //   Pairing URL: http://<host>:3773/pair#token=<credential>
 //   App link: t3code://...

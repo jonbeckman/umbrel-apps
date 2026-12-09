@@ -10,7 +10,7 @@
 // Nothing here replaces T3's sign-in. T3 still demands its own session
 // cookie or bearer token on every API call and WebSocket.
 //
-// Origin and Host are forwarded unchanged. T3 v0.1.13 accepts a
+// Origin and Host are forwarded unchanged. T3 v0.1.15 accepts a
 // cookie-authenticated request that carries an Origin header only when
 // Sec-Fetch-Site is same-origin, or the Origin's host equals the request's
 // Host (or X-Forwarded-Host) header (isBrowserOriginAllowed in
