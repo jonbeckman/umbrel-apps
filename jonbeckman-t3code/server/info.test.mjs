@@ -14,6 +14,7 @@ import {
   advertisedOrigin,
   baseHostProblem,
   ipv4Problem,
+  originProblem,
   pairingFromJson,
   renderPage,
   routeReserved,
@@ -106,6 +107,53 @@ test('advertised origin is the MagicDNS URL and brackets IPv6', () => {
   assert.equal(advertisedOrigin('Umbrel.Skate-Pence.ts.net'), 'http://umbrel.skate-pence.ts.net:3773');
   assert.equal(advertisedOrigin('fd7a:115c:a1e0::1'), 'http://[fd7a:115c:a1e0::1]:3773');
   assert.equal(advertisedOrigin('[FD7A:115C:A1E0::1]'), 'http://[fd7a:115c:a1e0::1]:3773');
+  assert.equal(advertisedOrigin('umbrel.skate-pence.ts.net', ''), 'http://umbrel.skate-pence.ts.net:3773');
+  assert.equal(advertisedOrigin('umbrel.skate-pence.ts.net', '   '), 'http://umbrel.skate-pence.ts.net:3773');
+});
+
+test('T3_BASE_URL replaces the origin and an empty value does not', () => {
+  const serve = 'https://umbrel.skate-pence.ts.net:8443';
+  assert.equal(originProblem(serve), '');
+  assert.equal(originProblem('https://umbrel.skate-pence.ts.net:8443/'), '');
+  assert.equal(advertisedOrigin('ignored.example', serve), serve);
+  assert.equal(advertisedOrigin('ignored.example', `${serve}/`), serve);
+  assert.equal(advertisedOrigin('umbrel.skate-pence.ts.net', 'http://umbrel.skate-pence.ts.net:3773'), 'http://umbrel.skate-pence.ts.net:3773');
+
+  assert.equal(originProblem(''), 'empty');
+  assert.equal(originProblem('umbrel.skate-pence.ts.net:8443'), 'scheme');
+  assert.equal(originProblem('ftp://umbrel.skate-pence.ts.net:8443'), 'scheme');
+  assert.equal(originProblem('https://user:secret@umbrel.skate-pence.ts.net:8443'), 'userinfo');
+  assert.equal(originProblem('https://umbrel.skate-pence.ts.net:8443/pair'), 'path');
+  assert.equal(originProblem('https://umbrel.skate-pence.ts.net:8443?x=1'), 'path');
+  assert.equal(originProblem('https://umbrel.skate-pence.ts.net:8443#token'), 'path');
+  assert.equal(originProblem('https://umbrel.skate-pence.ts.net:8443\n'), 'illegal-char');
+
+  const host = 'umbrel.skate-pence.ts.net';
+  const issued = pairingFromJson(pairJson(`${serve}/pair#token=abcd`), host, serve);
+  assert.deepEqual(issued, { url: `${serve}/pair#token=abcd`, expiresAt });
+  assert.equal(pairingFromJson(pairJson('http://umbrel.skate-pence.ts.net:3773/pair#token=abcd'), host, serve), null);
+  assert.equal(pairingFromJson(pairJson(`${serve}/pair#token=abcd`), host, ''), null);
+  assert.equal(pairingFromJson(pairJson(`${serve}/pair#token=abcd`), host), null);
+
+  const page = renderPage('<p>__T3_BASE_URL__</p>', {
+    baseHost: host,
+    bindAddress: '100.114.244.65',
+    baseUrl: serve,
+  });
+  assert.equal(page, `<p>${serve}</p>`);
+  const empty = renderPage('<p>__T3_BASE_URL__</p>', {
+    baseHost: host,
+    bindAddress: '100.114.244.65',
+    baseUrl: '',
+  });
+  assert.equal(empty, '<p>http://umbrel.skate-pence.ts.net:3773</p>');
+  const bad = renderPage('<p>__T3_BASE_URL__</p>', {
+    baseHost: host,
+    bindAddress: '100.114.244.65',
+    baseUrl: 'https://user:secret@umbrel.skate-pence.ts.net/pair',
+  });
+  assert.match(bad, /T3_BASE_URL is not an http\(s\) origin/);
+  assert.doesNotMatch(bad, /secret/);
 });
 
 test('pairingFromJson expects the MagicDNS origin and drops every other URL', () => {
@@ -165,7 +213,7 @@ test('success logs the expiry only', () => {
   assert.match(src, /log\('error', 'pairing create failed', \{ exit: code \?\? 1, stderrBytes: Buffer\.byteLength\(stderr\) \}\)/);
   assert.doesNotMatch(src, /log\([^\n]*issued\.url/);
   assert.doesNotMatch(src, /log\([^\n]*(stdout|pairUrl|token)/);
-  assert.match(src, /'--base-url',\s*\n\s*baseUrl/);
+  assert.match(src, /'--base-url',\s*\n\s*origin/);
 });
 
 test('compose binds 3773 to T3_ADDRESS, advertises T3_BASE_HOST, and the pin flow still bumps', () => {
@@ -178,7 +226,13 @@ test('compose binds 3773 to T3_ADDRESS, advertises T3_BASE_HOST, and the pin flo
   const nextVersion = `${major}.${minor}.${patch + 1}`;
   assert.match(exportsSh, /export T3_ADDRESS="\$\{T3_ADDRESS:-100\.114\.244\.65\}"/);
   assert.match(exportsSh, /export T3_BASE_HOST="\$\{T3_BASE_HOST:-umbrel\.skate-pence\.ts\.net\}"/);
+  assert.match(exportsSh, /export T3_BASE_URL="\$\{T3_BASE_URL:-https:\/\/umbrel\.skate-pence\.ts\.net:8443\}"/);
   assert.match(compose, /T3_BASE_HOST: \$\{T3_BASE_HOST:-umbrel\.skate-pence\.ts\.net\}/);
+  assert.match(compose, /T3_BASE_URL: \$\{T3_BASE_URL:-https:\/\/umbrel\.skate-pence\.ts\.net:8443\}/);
+  assert.match(compose, /hostname: umbrel/);
+  assert.match(compose, /T3CODE_ENVIRONMENT_LABEL: umbrel/);
+  assert.match(compose, /mayflower\.skate-pence\.ts\.net:\$\{MAYFLOWER_TS_IP:-100\.103\.226\.18\}/);
+  assert.match(compose, /umbrel\.skate-pence\.ts\.net:\$\{T3_ADDRESS:-100\.114\.244\.65\}/);
   assert.match(compose, /"\$\{T3_ADDRESS:-100\.114\.244\.65\}:3773:3773"/);
   assert.doesNotMatch(compose, /0\.0\.0\.0:3773/);
   assert.match(readme, new RegExp(`\\| T3 Code \\| \`jonbeckman-t3code\` \\| ${version.replaceAll('.', '\\.')} \\|`));

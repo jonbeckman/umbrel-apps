@@ -41,7 +41,14 @@ if [ -n "${OPENCODE_SPLASH_BASE_URL:-}" ] && [ ! -e "$HOME/.config/opencode/open
 fi
 
 # Create /data/userdata/settings.json, or fill only keys that are absent.
-# false and a custom addProjectBaseDirectory stay. Failure still starts t3.
+# false and a custom addProjectBaseDirectory stay. OpenCode is enabled
+# only when providerInstances.opencode.enabled is absent. Failure still
+# starts t3.
+#
+# t3 serve writes /data/userdata/environment-id (a random UUID) the first
+# time that file is missing, then reads it. The file is on this volume, so
+# a container recreate keeps the same environment id. The displayed name
+# is T3CODE_ENVIRONMENT_LABEL when settings.environmentName is empty.
 if ! node /opt/jonbeckman-t3code/settings.mjs; then
   echo "warning: T3 settings were not seeded; t3 serve will continue" >&2
 fi

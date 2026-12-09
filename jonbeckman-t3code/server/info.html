@@ -36,7 +36,7 @@
 
   <section>
     <h2>Providers</h2>
-    <p>OpenCode 2.4.3 (<code>opencode</code> on <code>PATH</code>) is installed in the image. On first start, if <code>/data/.config/opencode/opencode.json</code> is missing, the server writes one that uses Splash on mayflower (<code>OPENCODE_SPLASH_BASE_URL</code>, default <code>https://mayflower.skate-pence.ts.net:8000/v1</code>). A file that is already there is kept. The model is <code>splash/local/atomicchat-uncensored</code>. The config's <code>apiKey</code> is the placeholder <code>splash</code>. Tailscale Serve is what limits who can reach that API. Enable OpenCode in the T3 UI under Settings, Providers.</p>
+    <p>OpenCode 2.4.3 (<code>opencode</code> on <code>PATH</code>) is installed in the image. On first start, if <code>/data/.config/opencode/opencode.json</code> is missing, the server writes one that uses Splash on mayflower (<code>OPENCODE_SPLASH_BASE_URL</code>, default <code>https://mayflower.skate-pence.ts.net:8000/v1</code>). A file that is already there is kept. The model is <code>splash/local/atomicchat-uncensored</code>. The config's <code>apiKey</code> is the placeholder <code>splash</code>. Tailscale Serve is what limits who can reach that API. The same start enables the OpenCode provider in T3 settings when <code>providerInstances.opencode.enabled</code> is absent. A value already stored, including false, is kept.</p>
     <p>Antigravity (Google Gemini) is not preinstalled. In the T3 UI, Settings, Providers, enable Antigravity, install the managed runtime, then Sign in with Google or a Gemini API key. The runtime is about 1.25 GiB and is stored at <code>/data/tools/antigravity-acp/linux-x64/</code>.</p>
   </section>
 

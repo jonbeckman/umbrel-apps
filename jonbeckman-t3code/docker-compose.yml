@@ -12,7 +12,7 @@ services:
 
   info:
     # pinned-by-ci: the image workflow on master replaces this tag with a digest.
-    image: ghcr.io/jonbeckman/t3code:0.1.9@sha256:ea27d781cecb18f15cd1e2ed80414fcda8430e1b0db4a5d2b9053797446611c8
+    image: ghcr.io/jonbeckman/t3code:0.1.10
     container_name: jonbeckman-t3code_info_1
     restart: unless-stopped
     init: true
@@ -31,8 +31,11 @@ services:
       T3CODE_SERVER_BROWSER_SANDBOX: "0"
       # Host bind for the published port. Not the pairing-link host.
       T3_ADDRESS: ${T3_ADDRESS:-100.114.244.65}
-      # MagicDNS name advertised by on-demand pairing links.
+      # MagicDNS name used when T3_BASE_URL is empty.
       T3_BASE_HOST: ${T3_BASE_HOST:-umbrel.skate-pence.ts.net}
+      # Full origin for pairing links. Tailscale Serve publishes T3's UI
+      # here. Empty keeps http://<T3_BASE_HOST>:3773.
+      T3_BASE_URL: ${T3_BASE_URL:-https://umbrel.skate-pence.ts.net:8443}
       APP_PROXY_HOST: jonbeckman-t3code_app_proxy_1
       PATH: /data/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
     # default is umbrel_main_network, which the Umbrel gateway reaches.
@@ -67,7 +70,7 @@ services:
   # service proxies to it over t3_private.
   server:
     # pinned-by-ci: the image workflow on master replaces this tag with a digest.
-    image: ghcr.io/jonbeckman/t3code:0.1.9@sha256:ea27d781cecb18f15cd1e2ed80414fcda8430e1b0db4a5d2b9053797446611c8
+    image: ghcr.io/jonbeckman/t3code:0.1.10
     container_name: jonbeckman-t3code_server_1
     restart: unless-stopped
     init: true
@@ -80,12 +83,26 @@ services:
       - no-new-privileges:true
     entrypoint: ["/usr/local/bin/jonbeckman-t3code-serve"]
     command: ["serve"]
+    # Docker's default hostname is the container id. T3 Code shows that
+    # hostname as the environment name when environmentName is empty, so a
+    # recreate looked like a new machine (ad9d35b9249e, then 449d24850af7).
+    # The environment id itself is a UUID in /data/userdata/environment-id.
+    hostname: umbrel
     networks:
       - t3_private
+    extra_hosts:
+      # The server is on t3_private, so MagicDNS does not resolve. The
+      # HTTPS name stays the MagicDNS name, which is what the certificate
+      # is for. MAYFLOWER_TS_IP is mayflower's tailnet address.
+      - "mayflower.skate-pence.ts.net:${MAYFLOWER_TS_IP:-100.103.226.18}"
+      - "umbrel.skate-pence.ts.net:${T3_ADDRESS:-100.114.244.65}"
     environment:
       HOME: /data
       T3CODE_HOME: /data
       T3CODE_SERVER_BROWSER_SANDBOX: "0"
+      # Displayed environment name when settings.environmentName is empty.
+      # A non-empty settings.environmentName wins over this.
+      T3CODE_ENVIRONMENT_LABEL: umbrel
       # Same default on the published port below. exports.sh sets this
       # before compose runs, so an already-exported T3_ADDRESS wins.
       T3_ADDRESS: ${T3_ADDRESS:-100.114.244.65}
@@ -93,8 +110,8 @@ services:
       # value "splash" in the OpenCode config is a placeholder, not a secret.
       # An existing $HOME/.config/opencode/opencode.json is not replaced.
       OPENCODE_SPLASH_BASE_URL: ${OPENCODE_SPLASH_BASE_URL:-https://mayflower.skate-pence.ts.net:8000/v1}
-      # settings.mjs fills linkedEnvironmentsEnabled and addProjectBaseDirectory
-      # only when those keys are absent from /data/userdata/settings.json.
+      # settings.mjs fills linkedEnvironmentsEnabled, addProjectBaseDirectory,
+      # and providerInstances.opencode.enabled only when those keys are absent.
       PATH: /data/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
     ports:
       # 100.114.244.65:3773:3773 when T3_ADDRESS is unset. Never 0.0.0.0.

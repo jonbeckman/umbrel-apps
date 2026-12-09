@@ -1,6 +1,10 @@
-// Fill two T3 Code settings before t3 serve. A file that is already there
+// Fill T3 Code settings before t3 serve. A file that is already there
 // keeps every key it already has, including false and a custom directory.
 // The values are written with JSON.stringify, not a shell substitution.
+//
+// OpenCode's driver defaults to disabled. providerInstances.opencode is
+// added with enabled true only when that instance, or its enabled key, is
+// absent. false stays false. Other instances are copied through.
 import { chmod, lstat, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -14,10 +18,33 @@ export function settingsPaths(baseDir) {
   };
 }
 
+const OPENCODE_INSTANCE = { driver: 'opencode', enabled: true };
+
+function isRecord(value) {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+// null when providerInstances should be left exactly as it is.
+function openCodeProviders(current) {
+  if (!Object.hasOwn(current, 'providerInstances')) {
+    return { opencode: { ...OPENCODE_INSTANCE } };
+  }
+  const instances = current.providerInstances;
+  if (!isRecord(instances)) return null;
+  if (!Object.hasOwn(instances, 'opencode')) {
+    return { ...instances, opencode: { ...OPENCODE_INSTANCE } };
+  }
+  const instance = instances.opencode;
+  if (!isRecord(instance) || Object.hasOwn(instance, 'enabled')) return null;
+  const nextInstance = { ...instance, enabled: true };
+  if (!Object.hasOwn(instance, 'driver')) nextInstance.driver = 'opencode';
+  return { ...instances, opencode: nextInstance };
+}
+
 // Absent means the key is not in the object. false, "", null, and a custom
 // directory are present and stay. Returns null when the value is not an object.
 export function fillMissingSettings(current, projectsDir) {
-  if (current === null || typeof current !== 'object' || Array.isArray(current)) return null;
+  if (!isRecord(current)) return null;
   const next = { ...current };
   let changed = false;
   if (!Object.hasOwn(current, 'linkedEnvironmentsEnabled')) {
@@ -26,6 +53,11 @@ export function fillMissingSettings(current, projectsDir) {
   }
   if (!Object.hasOwn(current, 'addProjectBaseDirectory')) {
     next.addProjectBaseDirectory = projectsDir;
+    changed = true;
+  }
+  const providers = openCodeProviders(current);
+  if (providers) {
+    next.providerInstances = providers;
     changed = true;
   }
   return { settings: next, changed };

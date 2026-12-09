@@ -7,16 +7,21 @@
 //       Docker network. T3's sign-in still applies.
 //
 // The pairing button runs, with stdout captured:
-//   t3 auth pairing create --base-dir /data --base-url http://<T3_BASE_HOST>:3773 --json --ttl 15m --log-level error
+//   t3 auth pairing create --base-dir /data --base-url <origin> --json --ttl 15m --log-level error
 // v0.1.15 --help names `pairing create` and `--base-url` ("a ready /pair#token=... link").
 // --json is the machine-readable form of that command. The URL is returned
 // on this HTTP response and is not written to this process's logs.
 //
+// T3_BASE_URL, when set, is that origin in full (scheme, host, and port).
+// The compose default is https://umbrel.skate-pence.ts.net:8443, Tailscale
+// Serve in front of the published port. An unset or empty T3_BASE_URL keeps
+// the older origin: http://<T3_BASE_HOST>:3773.
+//
 // T3_ADDRESS is the Docker publish address (tailnet IPv4). T3_BASE_HOST is
-// the host inside the pairing link. v0.1.15 isTailnetHost accepts a
-// *.ts.net name or an IPv6 address in fd7a:115c:a1e0::/48. It does not
-// accept 100.64.0.0/10, so http://100.114.244.65:3773 fails later with
-// PeerLinkError. The link advertises the MagicDNS name. The port stays
+// the host inside the pairing link when T3_BASE_URL is empty. v0.1.15
+// isTailnetHost accepts a *.ts.net name or an IPv6 address in
+// fd7a:115c:a1e0::/48. It does not accept 100.64.0.0/10, so
+// http://100.114.244.65:3773 fails later with PeerLinkError. The port stays
 // bound to the IPv4. Desktop and mobile clients keep using that address;
 // only a browser at this tile uses the proxy.
 import { createServer } from 'node:http';
@@ -87,7 +92,30 @@ function isDnsHostname(host) {
   return labels.every((label) => /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?$/.test(label));
 }
 
-export function advertisedOrigin(host) {
+// Empty string means the value is a usable http(s) origin: scheme, host,
+// and an optional port, with no userinfo, path, query, or hash.
+export function originProblem(origin) {
+  if (typeof origin !== 'string' || origin.length === 0) return 'empty';
+  if (origin.length > 300) return 'not-origin';
+  if (/[^\u0021-\u007e]/.test(origin)) return 'illegal-char';
+  let url;
+  try {
+    url = new URL(origin);
+  } catch {
+    return 'not-origin';
+  }
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') return 'scheme';
+  if (url.username || url.password) return 'userinfo';
+  if ((url.pathname !== '/' && url.pathname !== '') || url.search || url.hash) return 'path';
+  if (!url.host) return 'not-origin';
+  return '';
+}
+
+// baseUrl wins when it is non-empty. The caller rejects a bad value first.
+// An empty baseUrl keeps http://<host>:3773.
+export function advertisedOrigin(host, baseUrl) {
+  const override = typeof baseUrl === 'string' ? baseUrl.trim() : '';
+  if (override) return new URL(override).origin;
   const wrapped = host.startsWith('[') && host.endsWith(']');
   const bare = (wrapped ? host.slice(1, -1) : host).toLowerCase();
   const formatted = bare.includes(':') ? `[${bare}]` : bare;
@@ -104,10 +132,13 @@ export function escapeHtml(value) {
   }[ch]));
 }
 
-export function renderPage(template, { baseHost, bindAddress }) {
-  const baseText = baseHostProblem(baseHost)
-    ? 'T3_BASE_HOST is not a DNS hostname or an IPv6 address'
-    : advertisedOrigin(baseHost);
+export function renderPage(template, { baseHost, bindAddress, baseUrl }) {
+  const override = typeof baseUrl === 'string' ? baseUrl.trim() : '';
+  const baseText = override
+    ? (originProblem(override) ? 'T3_BASE_URL is not an http(s) origin' : advertisedOrigin(baseHost, override))
+    : (baseHostProblem(baseHost)
+      ? 'T3_BASE_HOST is not a DNS hostname or an IPv6 address'
+      : advertisedOrigin(baseHost));
   const bindText = ipv4Problem(bindAddress)
     ? 'T3_ADDRESS is not a specific IPv4 address'
     : bindAddress;
@@ -162,7 +193,7 @@ export function allowRequest(ip, { gateways, proxyIps }) {
 
 // Accept only the link this page asked t3 to mint. A stdout line that is
 // not that URL is refused, and nothing from the CLI is logged.
-export function pairingFromJson(text, host) {
+export function pairingFromJson(text, host, baseUrl) {
   let parsed;
   try {
     parsed = JSON.parse(text);
@@ -179,7 +210,7 @@ export function pairingFromJson(text, host) {
   }
   let expected;
   try {
-    expected = new URL(advertisedOrigin(host)).origin;
+    expected = new URL(advertisedOrigin(host, baseUrl)).origin;
   } catch {
     return null;
   }
@@ -228,11 +259,12 @@ function configuredHosts() {
   return {
     bindAddress: process.env.T3_ADDRESS || '',
     baseHost: process.env.T3_BASE_HOST || DEFAULT_BASE_HOST,
+    baseUrl: process.env.T3_BASE_URL || '',
   };
 }
 
-function runPairing(host) {
-  const baseUrl = advertisedOrigin(host);
+function runPairing(host, baseUrl) {
+  const origin = advertisedOrigin(host, baseUrl);
   return new Promise((resolve) => {
     const child = spawn(
       't3',
@@ -243,7 +275,7 @@ function runPairing(host) {
         '--base-dir',
         '/data',
         '--base-url',
-        baseUrl,
+        origin,
         '--json',
         '--ttl',
         '15m',
@@ -274,7 +306,7 @@ function runPairing(host) {
         resolve(null);
         return;
       }
-      resolve(pairingFromJson(stdout, host));
+      resolve(pairingFromJson(stdout, host, baseUrl));
     });
   });
 }
@@ -321,13 +353,18 @@ function pairingRoutes() {
         send(res, 403, { error: 'Cross-site request refused.' }, 'application/json; charset=utf-8');
         return;
       }
-      const { bindAddress, baseHost } = configuredHosts();
+      const { bindAddress, baseHost, baseUrl } = configuredHosts();
       if (ipv4Problem(bindAddress)) {
         send(res, 500, { error: 'T3_ADDRESS is not a specific IPv4 address.' }, 'application/json; charset=utf-8');
         return;
       }
-      const hostProblem = baseHostProblem(baseHost);
-      if (hostProblem) {
+      const override = baseUrl.trim();
+      if (override) {
+        if (originProblem(override)) {
+          send(res, 500, { error: 'T3_BASE_URL must be an http or https origin.' }, 'application/json; charset=utf-8');
+          return;
+        }
+      } else if (baseHostProblem(baseHost)) {
         send(res, 500, { error: 'T3_BASE_HOST must be a DNS hostname or an IPv6 address.' }, 'application/json; charset=utf-8');
         return;
       }
@@ -337,7 +374,7 @@ function pairingRoutes() {
       }
       pairing = true;
       try {
-        const issued = await runPairing(baseHost);
+        const issued = await runPairing(baseHost, override);
         if (!issued) {
           send(res, 502, { error: 'Could not create a pairing link. The server may still be starting.' }, 'application/json; charset=utf-8');
           return;
