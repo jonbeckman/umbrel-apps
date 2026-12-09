@@ -3,7 +3,7 @@ id: jonbeckman-t3code
 name: T3 Code
 icon: https://raw.githubusercontent.com/jonbeckman/umbrel-apps/master/jonbeckman-t3code/icon.svg
 category: developer
-version: "0.1.10"
+version: "0.1.11"
 tagline: T3 Code server on the tailnet, unofficial packaging
 description: >-
   Unofficial packaging of T3 Code v0.1.15 from
@@ -49,7 +49,7 @@ description: >-
   bind. T3_BASE_URL changes the pairing origin. Set them before Umbrel
   starts the app.
 releaseNotes: >-
-  Pairing links use https://umbrel.skate-pence.ts.net:8443 (T3_BASE_URL; an empty value keeps http://T3_BASE_HOST:3773). The server hostname and T3CODE_ENVIRONMENT_LABEL are umbrel, so the environment name no longer follows the container id. The environment id stays the UUID in /data/userdata/environment-id. OpenCode is enabled when that setting is absent. The server resolves mayflower.skate-pence.ts.net via MAYFLOWER_TS_IP (default 100.103.226.18).
+  Image update: ghcr.io/jonbeckman/t3code 0.1.10 -> 0.1.10 (b7dd961dafb2).
 developer: T3 Tools, Inc.
 website: https://t3.codes
 dependencies: []
