@@ -3,7 +3,7 @@ id: jonbeckman-qbitwebui
 name: qbitwebui
 icon: https://raw.githubusercontent.com/jonbeckman/umbrel-apps/master/jonbeckman-qbitwebui/icon.svg
 category: networking
-version: "0.1.0"
+version: "0.1.1"
 tagline: A web UI for the qBittorrent app on this Umbrel
 description: >-
   qbitwebui talks to qBittorrent's WebUI API. The image is
@@ -40,10 +40,7 @@ description: >-
   umbrel-downloads storage slot. If that slot is pointed at
   /External/hudson/downloads, that folder is what this app reads.
 releaseNotes: >-
-  First release. qbitwebui 2.45.0, digest-pinned. The tile is port 3504.
-  ENCRYPTION_KEY comes from the Umbrel per-app seed. Downloads are the
-  official qBittorrent app's umbrel-downloads slot, read-only at
-  /downloads. Add the instance as http://qbittorrent_server_1:8080.
+  The container no longer auto-starts before external drives mount.
 developer: mkbula
 website: https://mkbula.github.io/qbitwebui/
 dependencies:

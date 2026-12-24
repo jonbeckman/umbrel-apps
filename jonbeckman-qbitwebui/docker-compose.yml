@@ -10,7 +10,11 @@ services:
 
   web:
     image: ghcr.io/mkbula/qbitwebui:2.45.0@sha256:16902a917228443595d5faf5953d38e8a635d57b6054dbd7dbd86d49d4d6c782
-    restart: unless-stopped
+    # "no": dockerd must not start this container at boot, before umbreld has
+    # mounted external drives. umbreld starts apps itself (autoStart) and
+    # retries when storage mounts; its generated override mounts Downloads
+    # with create_host_path: false.
+    restart: "no"
     init: true
     mem_limit: 512m
     stop_grace_period: 20s
