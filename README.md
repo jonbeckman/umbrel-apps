@@ -24,7 +24,7 @@ Open that store from the same menu and install an app the same way as an officia
 | Grafana Alloy | `jonbeckman-grafana-alloy` | 0.1.11 | 3501 | Host metrics, container metrics, container logs, runner `/metrics`, and an internal OTLP receiver, shipped to Grafana Cloud. |
 | Cursor Worker | `jonbeckman-cursor-worker` | 0.1.8 | 3502 | Cursor cloud agents on this Umbrel. A My Machines worker named `umbrel`. |
 | Scrypted | `jonbeckman-scrypted` | 0.1.2 | 3503 | Home video and HomeKit. Host network so `_hap._tcp` reaches the LAN. HTTP is 11081, HTTPS is 11443. |
-| qbitwebui | `jonbeckman-qbitwebui` | 0.1.0 | 3504 | Web UI for the official qBittorrent app. Talks to `qbittorrent_server_1:8080`. Downloads are the `umbrel-downloads` slot, read-only. |
+| qbitwebui | `jonbeckman-qbitwebui` | 0.1.1 | 3504 | Web UI for the official qBittorrent app. Talks to `qbittorrent_server_1:8080`. Downloads are the `umbrel-downloads` slot, read-only. |
 | Orca | `jonbeckman-orca` | 0.1.7 | 3505 | Headless Orca server. Clients pair over a websocket on the Tailscale address, port 6768. The tile is a pairing note. |
 | T3 Code | `jonbeckman-t3code` | 0.1.11 | 3506 | Unofficial packaging of T3 Code. The tile opens T3 Code's web UI through a proxy. Pairing links use Tailscale Serve on port 8443. Port 3773 is published only on the tailnet IPv4. |
 
